@@ -88,7 +88,7 @@ func (s *Server) itemAddHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.svc.CreateItem(r.Context(), int32(categoryID), r.FormValue("name")); err != nil {
+	if _, err := s.svc.CreateItem(r.Context(), int32(categoryID), r.FormValue("name"), false); err != nil {
 		errorResponse(w, r, itemErrorStatus(err), err)
 		return
 	}
@@ -122,7 +122,7 @@ func (s *Server) itemEditHandler(w http.ResponseWriter, r *http.Request) {
 		quantity = &q
 	}
 
-	if _, err := s.svc.UpdateCatalogItem(r.Context(), int32(id), r.FormValue("name"), int32(categoryID), quantity); err != nil {
+	if _, err := s.svc.UpdateCatalogItem(r.Context(), int32(id), r.FormValue("name"), int32(categoryID), nil, quantity); err != nil {
 		errorResponse(w, r, itemErrorStatus(err), err)
 		return
 	}

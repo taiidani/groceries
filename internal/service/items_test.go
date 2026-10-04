@@ -3,349 +3,424 @@ package service
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+const (
+	summarizeItemsQuery = "SELECT item.id, item.name, item.category_id, item.is_staple, category.name AS category_name"
+	summarizeItemQuery  = "SELECT item.id, item.category_id, item.name, item.is_staple, category.name AS category_name, item_list.id AS list_id FROM item"
+	getListItemQuery    = "SELECT item_list.id, item_list.item_id, item.name, item.category_id, item_list.quantity, item_list.done FROM item_list"
+)
+
 func summarizeItemsColumns() []string {
-	return []string{"id", "name", "category_id", "category_name", "list_id", "list_quantity", "list_done"}
+	return []string{"id", "name", "category_id", "is_staple", "category_name", "list_id", "list_quantity", "list_done"}
 }
 
 func summarizeItemColumns() []string {
-	return []string{"id", "category_id", "name", "category_name", "list_id"}
+	return []string{"id", "category_id", "name", "is_staple", "category_name", "list_id"}
+}
+
+// itemColumns are the columns returned by queries that RETURN the item table
+// row itself (CreateItem, UpdateItem).
+func itemColumns() []string {
+	return []string{"id", "category_id", "name", "is_staple"}
+}
+
+func listItemColumns() []string {
+	return []string{"id", "item_id", "name", "category_id", "quantity", "done"}
+}
+
+// newMockService returns a Service backed by sqlmock along with a publisher
+// that records emitted events. All registered expectations must be met by the
+// time the test completes.
+func newMockService(t *testing.T) (*Service, sqlmock.Sqlmock, *recordingPublisher) {
+	t.Helper()
+
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	// Cleanups run last-in-first-out, so expectations are checked before the
+	// connection is closed.
+	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() {
+		if err := mock.ExpectationsWereMet(); err != nil {
+			t.Errorf("unmet expectations: %v", err)
+		}
+	})
+
+	pub := &recordingPublisher{}
+	return New(db, pub), mock, pub
+}
+
+// expectSummarizeItem expects a SummarizeItem query for id. A nil row means
+// the item does not exist.
+func expectSummarizeItem(mock sqlmock.Sqlmock, id int32, row []driver.Value) {
+	rows := sqlmock.NewRows(summarizeItemColumns())
+	if row != nil {
+		rows.AddRow(row...)
+	}
+	mock.ExpectQuery(summarizeItemQuery).WithArgs(id).WillReturnRows(rows)
+}
+
+func expectGetListItem(mock sqlmock.Sqlmock, id int32, row []driver.Value) {
+	mock.ExpectQuery(getListItemQuery).
+		WithArgs(id).
+		WillReturnRows(sqlmock.NewRows(listItemColumns()).AddRow(row...))
+}
+
+// assertErr checks that err matches want (or is nil when want is nil), and
+// that it is not mis-classified as one of the other service sentinels.
+func assertErr(t *testing.T, err, want error) {
+	t.Helper()
+
+	if want == nil {
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		return
+	}
+	if !errors.Is(err, want) {
+		t.Fatalf("expected %v, got %v", want, err)
+	}
+	for _, sentinel := range []error{ErrNotFound, ErrConflict, ErrValidation} {
+		if sentinel != want && errors.Is(err, sentinel) {
+			t.Fatalf("error %v is unexpectedly classified as %v", err, sentinel)
+		}
+	}
+}
+
+func assertEvents(t *testing.T, pub *recordingPublisher, want ...string) {
+	t.Helper()
+
+	if !slices.Equal(pub.events, want) {
+		t.Fatalf("expected events %v, got %v", want, pub.events)
+	}
 }
 
 func TestListItemsFilters(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
+	apples := Item{ID: 1, CategoryID: 2, CategoryName: "Produce", Name: "Apples", OnList: true, ListID: 10, ListQuantity: "3"}
+	milk := Item{ID: 2, CategoryID: 3, CategoryName: "Dairy", Name: "Milk", IsStaple: true}
+	bread := Item{ID: 3, CategoryID: 3, CategoryName: "Bakery", Name: "Bread", OnList: true, ListID: 11, ListQuantity: "1", ListDone: true}
 
-	svc := New(db, nil)
+	categoryThree := int32(3)
 
-	mock.ExpectQuery("SELECT item.id, item.name, item.category_id, category.name AS category_name").
-		WillReturnRows(sqlmock.NewRows(summarizeItemsColumns()).
-			AddRow(1, "Apples", 2, "Produce", 10, "3", false).
-			AddRow(2, "Milk", 3, "Dairy", nil, nil, nil).
-			AddRow(3, "Bread", 3, "Bakery", 11, "1", true))
-
-	categoryID := int32(3)
-	inList := true
-	items, err := svc.ListItems(context.Background(), ItemFilters{CategoryID: &categoryID, InList: &inList})
-	if err != nil {
-		t.Fatalf("ListItems: %v", err)
+	tests := []struct {
+		name    string
+		filters ItemFilters
+		want    []Item
+	}{
+		{"no filters", ItemFilters{}, []Item{apples, milk, bread}},
+		{"category", ItemFilters{CategoryID: &categoryThree}, []Item{milk, bread}},
+		{"on list", ItemFilters{InList: ptr(true)}, []Item{apples, bread}},
+		{"off list", ItemFilters{InList: ptr(false)}, []Item{milk}},
+		{"category and on list", ItemFilters{CategoryID: &categoryThree, InList: ptr(true)}, []Item{bread}},
 	}
 
-	if len(items) != 1 {
-		t.Fatalf("expected 1 item, got %d", len(items))
-	}
-	item := items[0]
-	if item.ID != 3 || item.Name != "Bread" || !item.OnList || item.ListID != 11 ||
-		item.ListQuantity != "1" || !item.ListDone {
-		t.Fatalf("unexpected item: %#v", item)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
-	}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-func TestGetItemNotFound(t *testing.T) {
-	t.Parallel()
+			svc, mock, _ := newMockService(t)
+			mock.ExpectQuery(summarizeItemsQuery).
+				WillReturnRows(sqlmock.NewRows(summarizeItemsColumns()).
+					AddRow(1, "Apples", 2, false, "Produce", 10, "3", false).
+					AddRow(2, "Milk", 3, true, "Dairy", nil, nil, nil).
+					AddRow(3, "Bread", 3, false, "Bakery", 11, "1", true))
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	svc := New(db, nil)
-
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(99)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()))
-
-	_, err = svc.GetItem(context.Background(), 99)
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
+			got, err := svc.ListItems(context.Background(), tc.filters)
+			if err != nil {
+				t.Fatalf("ListItems: %v", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("unexpected items:\n got: %#v\nwant: %#v", got, tc.want)
+			}
+		})
 	}
 }
 
-func TestGetItemWithList(t *testing.T) {
+func TestGetItem(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
+	tests := []struct {
+		name      string
+		summary   []driver.Value // nil: no matching row
+		listEntry []driver.Value // nil: no list lookup expected
+		want      Item
+		wantErr   error
+	}{
+		{
+			name:    "not found",
+			wantErr: ErrNotFound,
+		},
+		{
+			name:    "not on list",
+			summary: []driver.Value{5, 2, "Milk", false, "Dairy", nil},
+			want:    Item{ID: 5, CategoryID: 2, CategoryName: "Dairy", Name: "Milk"},
+		},
+		{
+			name:    "staple",
+			summary: []driver.Value{5, 2, "Milk", true, "Dairy", nil},
+			want:    Item{ID: 5, CategoryID: 2, CategoryName: "Dairy", Name: "Milk", IsStaple: true},
+		},
+		{
+			name:      "on list",
+			summary:   []driver.Value{5, 2, "Milk", false, "Dairy", 11},
+			listEntry: []driver.Value{11, 5, "Milk", 2, "2", false},
+			want:      Item{ID: 5, CategoryID: 2, CategoryName: "Dairy", Name: "Milk", OnList: true, ListID: 11, ListQuantity: "2"},
+		},
 	}
-	defer db.Close()
 
-	svc := New(db, nil)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Milk", "Dairy", 11))
-	mock.ExpectQuery("SELECT item_list.id, item_list.item_id, item.name, item.category_id, item_list.quantity, item_list.done FROM item_list").
-		WithArgs(int32(11)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "item_id", "name", "category_id", "quantity", "done"}).
-			AddRow(11, 5, "Milk", 2, "2", false))
+			svc, mock, _ := newMockService(t)
+			expectSummarizeItem(mock, 5, tc.summary)
+			if tc.listEntry != nil {
+				expectGetListItem(mock, 11, tc.listEntry)
+			}
 
-	item, err := svc.GetItem(context.Background(), 5)
-	if err != nil {
-		t.Fatalf("GetItem: %v", err)
-	}
-	if !item.OnList || item.ListID != 11 || item.ListQuantity != "2" || item.CategoryName != "Dairy" {
-		t.Fatalf("unexpected item: %#v", item)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
+			got, err := svc.GetItem(context.Background(), 5)
+			assertErr(t, err, tc.wantErr)
+			if got != tc.want {
+				t.Fatalf("unexpected item:\n got: %#v\nwant: %#v", got, tc.want)
+			}
+		})
 	}
 }
 
-func TestCreateItemValidation(t *testing.T) {
+func TestCreateItem(t *testing.T) {
 	t.Parallel()
 
-	svc := New(nil, nil) // no DB needed: validation happens before any query
-
-	if _, err := svc.CreateItem(context.Background(), 0, "Apples"); !errors.Is(err, ErrValidation) {
-		t.Fatalf("expected ErrValidation for missing category, got %v", err)
+	tests := []struct {
+		name       string
+		categoryID int32
+		itemName   string
+		isStaple   bool
+		wantErr    error
+	}{
+		{name: "missing category", categoryID: 0, itemName: "Apples", wantErr: ErrValidation},
+		{name: "missing name", categoryID: 2, itemName: "", wantErr: ErrValidation},
+		{name: "regular item", categoryID: 2, itemName: "Apples"},
+		{name: "staple item", categoryID: 2, itemName: "Apples", isStaple: true},
 	}
-	if _, err := svc.CreateItem(context.Background(), 2, ""); !errors.Is(err, ErrValidation) {
-		t.Fatalf("expected ErrValidation for missing name, got %v", err)
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc, mock, pub := newMockService(t)
+
+			// Validation failures must not reach the database, so no
+			// expectations are registered for them.
+			if tc.wantErr == nil {
+				mock.ExpectBegin()
+				mock.ExpectQuery("INSERT INTO item").
+					WithArgs(tc.categoryID, tc.itemName, tc.isStaple).
+					WillReturnRows(sqlmock.NewRows(itemColumns()).
+						AddRow(7, tc.categoryID, tc.itemName, tc.isStaple))
+				expectSummarizeItem(mock, 7, []driver.Value{7, tc.categoryID, tc.itemName, tc.isStaple, "Produce", nil})
+				mock.ExpectCommit()
+			}
+
+			got, err := svc.CreateItem(context.Background(), tc.categoryID, tc.itemName, tc.isStaple)
+			assertErr(t, err, tc.wantErr)
+			if tc.wantErr != nil {
+				assertEvents(t, pub)
+				return
+			}
+
+			want := Item{ID: 7, CategoryID: tc.categoryID, CategoryName: "Produce", Name: tc.itemName, IsStaple: tc.isStaple}
+			if got != want {
+				t.Fatalf("unexpected item:\n got: %#v\nwant: %#v", got, want)
+			}
+			assertEvents(t, pub, EventList)
+		})
 	}
 }
 
-func TestCreateItemPublishesListEvent(t *testing.T) {
+func TestUpdateCatalogItemValidation(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
+	tests := []struct {
+		name       string
+		itemName   string
+		categoryID int32
+	}{
+		{"missing name", "", 2},
+		{"missing category", "Milk", 0},
 	}
-	defer db.Close()
 
-	pub := &recordingPublisher{}
-	svc := New(db, pub)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	mock.ExpectBegin()
-	mock.ExpectQuery("INSERT INTO item").
-		WithArgs(int32(2), "Apples").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}).
-			AddRow(7, 2, "Apples"))
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(7)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(7, 2, "Apples", "Produce", nil))
-	mock.ExpectCommit()
+			svc, _, pub := newMockService(t)
 
-	item, err := svc.CreateItem(context.Background(), 2, "Apples")
-	if err != nil {
-		t.Fatalf("CreateItem: %v", err)
-	}
-	if item.ID != 7 || item.CategoryName != "Produce" || item.OnList {
-		t.Fatalf("unexpected item: %#v", item)
-	}
-	if len(pub.events) != 1 || pub.events[0] != EventList {
-		t.Fatalf("expected [%s] events, got %v", EventList, pub.events)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
+			_, err := svc.UpdateCatalogItem(context.Background(), 5, tc.itemName, tc.categoryID, nil, nil)
+			assertErr(t, err, ErrValidation)
+			assertEvents(t, pub)
+		})
 	}
 }
 
 func TestUpdateCatalogItemNotFound(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	svc := New(db, nil)
+	svc, mock, pub := newMockService(t)
 
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(99)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()))
+	expectSummarizeItem(mock, 99, nil)
 	mock.ExpectRollback()
 
-	_, err = svc.UpdateCatalogItem(context.Background(), 99, "Milk", 2, nil)
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+	_, err := svc.UpdateCatalogItem(context.Background(), 99, "Milk", 2, nil, nil)
+	assertErr(t, err, ErrNotFound)
+	assertEvents(t, pub)
+}
+
+func TestUpdateCatalogItemIsStaple(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		existing bool
+		isStaple *bool
+		want     bool
+	}{
+		{"nil leaves unset flag alone", false, nil, false},
+		{"nil leaves set flag alone", true, nil, true},
+		{"marks as staple", false, ptr(true), true},
+		{"clears staple", true, ptr(false), false},
 	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc, mock, pub := newMockService(t)
+
+			mock.ExpectBegin()
+			expectSummarizeItem(mock, 5, []driver.Value{5, 2, "Milk", tc.existing, "Dairy", nil})
+			mock.ExpectQuery("UPDATE item SET").
+				WithArgs(int32(5), int32(2), "Whole Milk", tc.want).
+				WillReturnRows(sqlmock.NewRows(itemColumns()).
+					AddRow(5, 2, "Whole Milk", tc.want))
+			mock.ExpectCommit()
+			// Post-commit category name resolution
+			expectSummarizeItem(mock, 5, []driver.Value{5, 2, "Whole Milk", tc.want, "Dairy", nil})
+
+			got, err := svc.UpdateCatalogItem(context.Background(), 5, "Whole Milk", 2, tc.isStaple, nil)
+			if err != nil {
+				t.Fatalf("UpdateCatalogItem: %v", err)
+			}
+
+			want := Item{ID: 5, CategoryID: 2, CategoryName: "Dairy", Name: "Whole Milk", IsStaple: tc.want}
+			if got != want {
+				t.Fatalf("unexpected item:\n got: %#v\nwant: %#v", got, want)
+			}
+			assertEvents(t, pub, EventList)
+		})
 	}
 }
 
 func TestUpdateCatalogItemWithQuantityInSingleTransaction(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	pub := &recordingPublisher{}
-	svc := New(db, pub)
+	svc, mock, pub := newMockService(t)
 
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Milk", "Dairy", 11))
+	expectSummarizeItem(mock, 5, []driver.Value{5, 2, "Milk", true, "Dairy", 11})
 	mock.ExpectQuery("UPDATE item SET").
-		WithArgs(int32(5), int32(2), "Whole Milk").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}).
-			AddRow(5, 2, "Whole Milk"))
-	mock.ExpectQuery("SELECT item_list.id, item_list.item_id, item.name, item.category_id, item_list.quantity, item_list.done FROM item_list").
-		WithArgs(int32(11)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "item_id", "name", "category_id", "quantity", "done"}).
-			AddRow(11, 5, "Milk", 2, "1", false))
+		WithArgs(int32(5), int32(2), "Whole Milk", true).
+		WillReturnRows(sqlmock.NewRows(itemColumns()).
+			AddRow(5, 2, "Whole Milk", true))
+	expectGetListItem(mock, 11, []driver.Value{11, 5, "Milk", 2, "1", false})
 	mock.ExpectQuery("UPDATE item_list SET").
 		WithArgs(int32(5), "3", false).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "item_id", "quantity", "done"}).
 			AddRow(11, 5, "3", false))
 	mock.ExpectCommit()
 	// Post-commit category name resolution
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Whole Milk", "Dairy", 11))
+	expectSummarizeItem(mock, 5, []driver.Value{5, 2, "Whole Milk", true, "Dairy", 11})
 
-	item, err := svc.UpdateCatalogItem(context.Background(), 5, "Whole Milk", 2, ptr("3"))
+	got, err := svc.UpdateCatalogItem(context.Background(), 5, "Whole Milk", 2, nil, ptr("3"))
 	if err != nil {
 		t.Fatalf("UpdateCatalogItem: %v", err)
 	}
-	if item.Name != "Whole Milk" || item.CategoryName != "Dairy" || !item.OnList || item.ListQuantity != "3" {
-		t.Fatalf("unexpected item: %#v", item)
+
+	want := Item{
+		ID: 5, CategoryID: 2, CategoryName: "Dairy", Name: "Whole Milk", IsStaple: true,
+		OnList: true, ListID: 11, ListQuantity: "3",
 	}
-	if len(pub.events) != 1 || pub.events[0] != EventList {
-		t.Fatalf("expected [%s] events, got %v", EventList, pub.events)
+	if got != want {
+		t.Fatalf("unexpected item:\n got: %#v\nwant: %#v", got, want)
 	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
-	}
+	assertEvents(t, pub, EventList)
 }
 
-func TestDeleteItemNotFound(t *testing.T) {
+func TestDeleteItem(t *testing.T) {
 	t.Parallel()
 
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
+	existing := []driver.Value{5, 2, "Milk", false, "Dairy", nil}
+
+	tests := []struct {
+		name       string
+		summary    []driver.Value // nil: no matching row
+		deleteErr  error
+		wantErr    error
+		wantEvents []string
+	}{
+		{
+			name:    "not found",
+			wantErr: ErrNotFound,
+		},
+		{
+			name:      "foreign key violation is a conflict",
+			summary:   existing,
+			deleteErr: &pgconn.PgError{Code: pgForeignKeyViolation},
+			wantErr:   ErrConflict,
+		},
+		{
+			name:      "other errors are unclassified",
+			summary:   existing,
+			deleteErr: sql.ErrConnDone,
+			wantErr:   sql.ErrConnDone,
+		},
+		{
+			name:       "success publishes list event",
+			summary:    existing,
+			wantEvents: []string{EventList},
+		},
 	}
-	defer db.Close()
 
-	svc := New(db, nil)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(99)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()))
+			svc, mock, pub := newMockService(t)
 
-	err = svc.DeleteItem(context.Background(), 99)
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
-	}
-}
+			expectSummarizeItem(mock, 5, tc.summary)
+			if tc.summary != nil {
+				exec := mock.ExpectExec("DELETE FROM item WHERE id =").WithArgs(int32(5))
+				if tc.deleteErr != nil {
+					exec.WillReturnError(tc.deleteErr)
+				} else {
+					exec.WillReturnResult(sqlmock.NewResult(0, 1))
+				}
+			}
 
-func TestDeleteItemForeignKeyViolationIsConflict(t *testing.T) {
-	t.Parallel()
-
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	svc := New(db, nil)
-
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Milk", "Dairy", nil))
-	mock.ExpectExec("DELETE FROM item WHERE id =").
-		WithArgs(int32(5)).
-		WillReturnError(&pgconn.PgError{Code: pgForeignKeyViolation})
-
-	err = svc.DeleteItem(context.Background(), 5)
-	if !errors.Is(err, ErrConflict) {
-		t.Fatalf("expected ErrConflict, got %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
-	}
-}
-
-func TestDeleteItemOtherErrorIsInternal(t *testing.T) {
-	t.Parallel()
-
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	svc := New(db, nil)
-
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Milk", "Dairy", nil))
-	mock.ExpectExec("DELETE FROM item WHERE id =").
-		WithArgs(int32(5)).
-		WillReturnError(sql.ErrConnDone)
-
-	err = svc.DeleteItem(context.Background(), 5)
-	if err == nil || errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected unclassified error, got %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
-	}
-}
-
-func TestDeleteItemPublishesListEvent(t *testing.T) {
-	t.Parallel()
-
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	defer db.Close()
-
-	pub := &recordingPublisher{}
-	svc := New(db, pub)
-
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
-		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows(summarizeItemColumns()).
-			AddRow(5, 2, "Milk", "Dairy", nil))
-	mock.ExpectExec("DELETE FROM item WHERE id =").
-		WithArgs(int32(5)).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-
-	if err := svc.DeleteItem(context.Background(), 5); err != nil {
-		t.Fatalf("DeleteItem: %v", err)
-	}
-	if len(pub.events) != 1 || pub.events[0] != EventList {
-		t.Fatalf("expected [%s] events, got %v", EventList, pub.events)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("unmet expectations: %v", err)
+			err := svc.DeleteItem(context.Background(), 5)
+			assertErr(t, err, tc.wantErr)
+			assertEvents(t, pub, tc.wantEvents...)
+		})
 	}
 }

@@ -21,6 +21,7 @@ type Item struct {
 	CategoryID   int32
 	CategoryName string
 	Name         string
+	IsStaple     bool
 
 	// OnList reports whether the item is currently on the shopping list.
 	OnList bool
@@ -79,6 +80,7 @@ func (s *Service) GetItem(ctx context.Context, id int32) (Item, error) {
 		CategoryID:   row.CategoryID,
 		CategoryName: row.CategoryName.String,
 		Name:         row.Name,
+		IsStaple:     row.IsStaple,
 	}
 
 	if row.ListID.Valid {
@@ -97,7 +99,7 @@ func (s *Service) GetItem(ctx context.Context, id int32) (Item, error) {
 
 // CreateItem creates a new catalog item. name and categoryID are required;
 // returns ErrValidation otherwise. Publishes EventList on success.
-func (s *Service) CreateItem(ctx context.Context, categoryID int32, name string) (Item, error) {
+func (s *Service) CreateItem(ctx context.Context, categoryID int32, name string, isStaple bool) (Item, error) {
 	if name == "" {
 		return Item{}, fmt.Errorf("name is required: %w", ErrValidation)
 	}
@@ -110,6 +112,7 @@ func (s *Service) CreateItem(ctx context.Context, categoryID int32, name string)
 		created, err := q.CreateItem(ctx, models.CreateItemParams{
 			CategoryID: categoryID,
 			Name:       name,
+			IsStaple:   isStaple,
 		})
 		if err != nil {
 			return fmt.Errorf("create item: %w", err)
@@ -126,6 +129,7 @@ func (s *Service) CreateItem(ctx context.Context, categoryID int32, name string)
 			CategoryID:   row.CategoryID,
 			CategoryName: row.CategoryName.String,
 			Name:         row.Name,
+			IsStaple:     row.IsStaple,
 		}
 		return nil
 	})
@@ -137,12 +141,13 @@ func (s *Service) CreateItem(ctx context.Context, categoryID int32, name string)
 	return item, nil
 }
 
-// UpdateCatalogItem updates a catalog item's name and category. When
+// UpdateCatalogItem updates a catalog item's name and category. A nil
+// isStaple leaves the item's staple flag unchanged. When
 // listQuantity is non-nil and the item is on the shopping list, the list
 // entry's quantity is updated in the same transaction (absorbing what used
 // to be two separate API calls from the web layer). Returns ErrNotFound if
 // the item does not exist. Publishes EventList on success.
-func (s *Service) UpdateCatalogItem(ctx context.Context, id int32, name string, categoryID int32, listQuantity *string) (Item, error) {
+func (s *Service) UpdateCatalogItem(ctx context.Context, id int32, name string, categoryID int32, isStaple *bool, listQuantity *string) (Item, error) {
 	if name == "" {
 		return Item{}, fmt.Errorf("name is required: %w", ErrValidation)
 	}
@@ -159,10 +164,16 @@ func (s *Service) UpdateCatalogItem(ctx context.Context, id int32, name string, 
 			return fmt.Errorf("summarize item %d: %w", id, err)
 		}
 
+		staple := summary.IsStaple
+		if isStaple != nil {
+			staple = *isStaple
+		}
+
 		if _, err := q.UpdateItem(ctx, models.UpdateItemParams{
 			ID:         id,
 			CategoryID: categoryID,
 			Name:       name,
+			IsStaple:   staple,
 		}); err != nil {
 			return fmt.Errorf("update item %d: %w", id, err)
 		}
@@ -171,6 +182,7 @@ func (s *Service) UpdateCatalogItem(ctx context.Context, id int32, name string, 
 			ID:         id,
 			CategoryID: categoryID,
 			Name:       name,
+			IsStaple:   staple,
 			OnList:     summary.ListID.Valid,
 		}
 
@@ -248,6 +260,7 @@ func itemFromSummaryRow(row models.SummarizeItemsRow) Item {
 		CategoryID:   row.CategoryID,
 		CategoryName: row.CategoryName.String,
 		Name:         row.Name,
+		IsStaple:     row.IsStaple,
 	}
 	if row.ListID.Valid {
 		item.OnList = true

@@ -7,14 +7,14 @@ SELECT * FROM item
 WHERE name = $1 LIMIT 1;
 
 -- name: SummarizeItem :one
-SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id
+SELECT item.id, item.category_id, item.name, item.is_staple, category.name AS category_name, item_list.id AS list_id
 FROM item
 LEFT JOIN category ON (item.category_id = category.id)
 LEFT JOIN item_list ON (item_list.item_id = item.id)
 WHERE item.id = $1;
 
 -- name: SummarizeItemByName :one
-SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id
+SELECT item.id, item.category_id, item.name, item.is_staple, category.name AS category_name, item_list.id AS list_id
 FROM item
 LEFT JOIN category ON (item.category_id = category.id)
 LEFT JOIN item_list ON (item_list.item_id = item.id)
@@ -30,7 +30,7 @@ WHERE category_id = $1
 ORDER BY name;
 
 -- name: SummarizeItems :many
-SELECT item.id, item.name, item.category_id, category.name AS category_name,
+SELECT item.id, item.name, item.category_id, item.is_staple, category.name AS category_name,
 	item_list.id AS list_id, item_list.quantity AS list_quantity, item_list.done AS list_done
 FROM item
 LEFT JOIN category ON (item.category_id = category.id)
@@ -38,14 +38,15 @@ LEFT JOIN item_list ON (item_list.item_id = item.id)
 ORDER BY category.name, item.name;
 
 -- name: CreateItem :one
-INSERT INTO item (category_id, name)
-VALUES ($1, $2)
+INSERT INTO item (category_id, name, is_staple)
+VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: UpdateItem :one
 UPDATE item SET
   category_id = $2,
-  name = $3
+  name = $3,
+  is_staple = $4
 WHERE id = $1
 RETURNING *;
 

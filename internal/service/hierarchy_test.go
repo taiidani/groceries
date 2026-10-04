@@ -20,10 +20,10 @@ func expectHierarchyQueries(mock sqlmock.Sqlmock) {
 }
 
 func hierarchyItemRows() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"id", "name", "category_id", "category_name", "list_id", "list_quantity", "list_done"}).
-		AddRow(100, "Apples", 10, "Produce", 5, "3", false).
-		AddRow(101, "Milk", 11, "Dairy", nil, nil, nil).
-		AddRow(102, "Baguette", 12, "Bakery", 6, "1", true)
+	return sqlmock.NewRows(summarizeItemsColumns()).
+		AddRow(100, "Apples", 10, false, "Produce", 5, "3", false).
+		AddRow(101, "Milk", 11, true, "Dairy", nil, nil, nil).
+		AddRow(102, "Baguette", 12, false, "Bakery", 6, "1", true)
 }
 
 func TestLoadStoreHierarchyFull(t *testing.T) {
@@ -38,7 +38,7 @@ func TestLoadStoreHierarchyFull(t *testing.T) {
 	svc := New(db, nil)
 
 	expectHierarchyQueries(mock)
-	mock.ExpectQuery("SELECT item.id, item.name, item.category_id, category.name AS category_name").
+	mock.ExpectQuery(summarizeItemsQuery).
 		WillReturnRows(hierarchyItemRows())
 
 	stores, err := svc.LoadStoreHierarchy(context.Background(), HierarchyInput{})
@@ -88,7 +88,7 @@ func TestLoadStoreHierarchyListOnlyExcludingDoneAndEmpty(t *testing.T) {
 	svc := New(db, nil)
 
 	expectHierarchyQueries(mock)
-	mock.ExpectQuery("SELECT item.id, item.name, item.category_id, category.name AS category_name").
+	mock.ExpectQuery(summarizeItemsQuery).
 		WillReturnRows(hierarchyItemRows())
 
 	stores, err := svc.LoadStoreHierarchy(context.Background(), HierarchyInput{
@@ -133,8 +133,8 @@ func TestLoadStoreHierarchyEmptyIsNotNil(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}))
 	mock.ExpectQuery("SELECT id, name, description, store_id FROM category").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "store_id"}))
-	mock.ExpectQuery("SELECT item.id, item.name, item.category_id, category.name AS category_name").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "category_id", "category_name", "list_id", "list_quantity", "list_done"}))
+	mock.ExpectQuery(summarizeItemsQuery).
+		WillReturnRows(sqlmock.NewRows(summarizeItemsColumns()))
 
 	stores, err := svc.LoadStoreHierarchy(context.Background(), HierarchyInput{ExcludeEmptyGroupings: true})
 	if err != nil {

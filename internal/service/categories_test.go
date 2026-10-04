@@ -96,11 +96,11 @@ func TestGetCategoryIncludesItems(t *testing.T) {
 		WithArgs(int32(5)).
 		WillReturnRows(sqlmock.NewRows(categoryColumns()).
 			AddRow(5, "Produce", "Fresh", 1))
-	mock.ExpectQuery("SELECT id, category_id, name FROM item WHERE category_id =").
+	mock.ExpectQuery("SELECT id, category_id, name, is_staple FROM item WHERE category_id =").
 		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}).
-			AddRow(7, 5, "Apples").
-			AddRow(8, 5, "Bananas"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "is_staple"}).
+			AddRow(7, 5, "Apples", false).
+			AddRow(8, 5, "Bananas", false))
 
 	detail, err := svc.GetCategory(context.Background(), 5)
 	if err != nil {

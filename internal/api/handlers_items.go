@@ -103,13 +103,14 @@ func (s *Server) itemsCreateHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CategoryID int    `json:"category_id"`
 		Name       string `json:"name"`
+		IsStaple   bool   `json:"is_staple"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		badRequest(w, "invalid request body")
 		return
 	}
 
-	item, err := s.svc.CreateItem(r.Context(), int32(req.CategoryID), req.Name)
+	item, err := s.svc.CreateItem(r.Context(), int32(req.CategoryID), req.Name, req.IsStaple)
 	if err != nil {
 		itemServiceError(w, err, "item")
 		return
@@ -144,6 +145,7 @@ func (s *Server) itemsUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CategoryID int    `json:"category_id"`
 		Name       string `json:"name"`
+		IsStaple   *bool  `json:"is_staple"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		badRequest(w, "invalid request body")
@@ -151,7 +153,7 @@ func (s *Server) itemsUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The API PUT does not carry list quantity; pass nil to leave it alone.
-	item, err := s.svc.UpdateCatalogItem(r.Context(), int32(id), req.Name, int32(req.CategoryID), nil)
+	item, err := s.svc.UpdateCatalogItem(r.Context(), int32(id), req.Name, int32(req.CategoryID), req.IsStaple, nil)
 	if err != nil {
 		itemServiceError(w, err, "item")
 		return

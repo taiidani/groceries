@@ -43,18 +43,18 @@ func TestAddItemByNameCreatesAndPublishes(t *testing.T) {
 	svc := New(db, pub)
 
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT id, category_id, name FROM item WHERE name =").
+	mock.ExpectQuery("SELECT id, category_id, name, is_staple FROM item WHERE name =").
 		WithArgs("Apples").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}).
-			AddRow(7, 2, "Apples"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "is_staple"}).
+			AddRow(7, 2, "Apples", false))
 	mock.ExpectQuery("INSERT INTO item_list").
 		WithArgs(int32(7), "3").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "item_id", "quantity", "done"}).
 			AddRow(42, 7, "3", false))
-	mock.ExpectQuery("SELECT id, category_id, name FROM item WHERE id =").
+	mock.ExpectQuery("SELECT id, category_id, name, is_staple FROM item WHERE id =").
 		WithArgs(int32(7)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}).
-			AddRow(7, 2, "Apples"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "is_staple"}).
+			AddRow(7, 2, "Apples", false))
 	mock.ExpectCommit()
 
 	entry, err := svc.AddItem(context.Background(), nil, "Apples", "3")
@@ -85,7 +85,7 @@ func TestAddItemUnknownIDIsNotFound(t *testing.T) {
 	svc := New(db, nil)
 
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT id, category_id, name FROM item WHERE id =").
+	mock.ExpectQuery("SELECT id, category_id, name, is_staple FROM item WHERE id =").
 		WithArgs(int32(99)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name"}))
 	mock.ExpectRollback()
@@ -112,10 +112,10 @@ func TestUpdateItemNotOnListIsNotFound(t *testing.T) {
 
 	// SummarizeItem returns a row with a NULL list_id (item not on the list).
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
+	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, item.is_staple, category.name AS category_name, item_list.id AS list_id FROM item").
 		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "category_name", "list_id"}).
-			AddRow(5, 2, "Milk", "Dairy", nil))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "is_staple", "category_name", "list_id"}).
+			AddRow(5, 2, "Milk", false, "Dairy", nil))
 	mock.ExpectRollback()
 
 	_, err = svc.UpdateItem(context.Background(), 5, ptr("2"), nil)
@@ -140,10 +140,10 @@ func TestUpdateItemPartialInSingleTransaction(t *testing.T) {
 	svc := New(db, pub)
 
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, category.name AS category_name, item_list.id AS list_id FROM item").
+	mock.ExpectQuery("SELECT item.id, item.category_id, item.name, item.is_staple, category.name AS category_name, item_list.id AS list_id FROM item").
 		WithArgs(int32(5)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "category_name", "list_id"}).
-			AddRow(5, 2, "Milk", "Dairy", 11))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "category_id", "name", "is_staple", "category_name", "list_id"}).
+			AddRow(5, 2, "Milk", false, "Dairy", 11))
 	mock.ExpectQuery("SELECT item_list.id, item_list.item_id, item.name, item.category_id, item_list.quantity, item_list.done FROM item_list").
 		WithArgs(int32(11)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "item_id", "name", "category_id", "quantity", "done"}).
