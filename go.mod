@@ -3,6 +3,7 @@ module github.com/taiidani/groceries
 go 1.27.1
 
 require (
+	connectrpc.com/connect v1.21.1
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-redis/redis/v8 v8.11.5
@@ -12,6 +13,7 @@ require (
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	golang.org/x/oauth2 v0.37.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (

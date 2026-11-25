@@ -18,9 +18,11 @@ graph TD
     Pub --> Events[internal/events<br>SSE via Redis]
 ```
 
-- **`internal/api`** — token-authenticated JSON API under `/api/v1/`, consumed
-  by the iOS client. Handlers only parse requests, call the service, and
-  serialize JSON.
+- **`internal/api`** — token-authenticated API, consumed by the iOS client and
+  the Obsidian plugin. It serves Connect RPC (see
+  [Connect API](architecture/connect-api.md)) alongside the legacy JSON routes
+  under `/api/v1/`. Handlers only parse requests, call the service, and map
+  the result.
 - **`internal/server`** — cookie-authenticated HTMX web UI. Handlers only
   parse forms, call the service, and render templates/redirects.
 - **`internal/service`** — all business logic: validation, permission checks,
@@ -43,6 +45,7 @@ graph TD
 | [Service Layer](architecture/service-layer.md) | The shared domain package: error contract, transactions, where to add new logic |
 | [Data Layer](architecture/data-layer.md) | sqlc workflow, adding queries, migrations |
 | [Adding an Endpoint](architecture/adding-an-endpoint.md) | Step-by-step checklist for a new feature across both transports |
+| [Connect API](architecture/connect-api.md) | The Protobuf contract, code generation, auth interceptor, error mapping |
 | [Authentication](architecture/authentication.md) | Tokens vs sessions, middleware, login/logout lifecycle |
 | [Realtime Events](architecture/realtime-events.md) | SSE channels, what publishes what, how to add an event |
 

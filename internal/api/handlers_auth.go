@@ -8,15 +8,10 @@ import (
 	"strings"
 
 	"github.com/taiidani/groceries/internal/authz"
-	"golang.org/x/oauth2"
 )
 
-// authLoginHandler exchanges an Authelia OIDC access token (obtained by the
-// client via the OAuth 2.0 Device Authorization Grant) for this API's own
-// long-lived Bearer token. The access token is validated by calling
-// Authelia's UserInfo endpoint directly - this requires no client ID or
-// secret on our side, since UserInfo validates the token itself regardless
-// of which client requested it.
+// authLoginHandler exchanges an Authelia OIDC access token for this API's own
+// long-lived Bearer token. See Server.exchangeAccessToken.
 func (s *Server) authLoginHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		AccessToken string `json:"access_token"`
@@ -32,34 +27,13 @@ func (s *Server) authLoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenSource := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: req.AccessToken})
-	userInfo, err := s.oidcProvider.UserInfo(r.Context(), tokenSource)
+	token, expiresAt, err := s.exchangeAccessToken(r.Context(), req.AccessToken)
 	if err != nil {
-		errorJSON(w, http.StatusUnauthorized, "invalid or expired access token")
-		return
-	}
-
-	var claims struct {
-		PreferredUsername string   `json:"preferred_username"`
-		Groups            []string `json:"groups"`
-	}
-	if err := userInfo.Claims(&claims); err != nil {
-		internalError(w, err)
-		return
-	}
-	if claims.PreferredUsername == "" {
-		errorJSON(w, http.StatusUnauthorized, "user info is missing the preferred_username claim")
-		return
-	}
-
-	user, err := authz.SyncUserFromOIDC(r.Context(), s.db, claims.PreferredUsername, claims.Groups)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-
-	token, expiresAt, err := authz.NewAPIToken(r.Context(), user.ID, s.cache)
-	if err != nil {
+		var credErr *credentialError
+		if errors.As(err, &credErr) {
+			errorJSON(w, http.StatusUnauthorized, credErr.msg)
+			return
+		}
 		internalError(w, err)
 		return
 	}

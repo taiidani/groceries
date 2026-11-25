@@ -2,13 +2,8 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
-	"strings"
 
-	"github.com/taiidani/groceries/internal/authz"
-	"github.com/taiidani/groceries/internal/cache"
 	"github.com/taiidani/groceries/internal/db/models"
 )
 
@@ -24,41 +19,17 @@ var (
 // Requests without a valid token receive a 401 response.
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authHeader := r.Header.Get("Authorization")
-		if authHeader == "" {
-			errorJSON(w, http.StatusUnauthorized, "missing Authorization header")
-			return
-		}
-
-		scheme, token, found := strings.Cut(authHeader, " ")
-		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
-			errorJSON(w, http.StatusUnauthorized, "Authorization header must use the Bearer scheme")
-			return
-		}
-
-		// Look up the token in the cache
-		tokenData, err := authz.ResolveAPIToken(r.Context(), token, s.cache)
-		if err != nil {
-			if errors.Is(err, cache.ErrKeyNotFound) {
-				errorJSON(w, http.StatusUnauthorized, "invalid or expired token")
-			} else {
-				slog.ErrorContext(r.Context(), "failed to look up API token", "error", err)
-				errorJSON(w, http.StatusInternalServerError, "could not validate token")
+		tokenData, user, authErr := s.authenticate(r.Context(), r.Header.Get("Authorization"))
+		if authErr != nil {
+			status := http.StatusUnauthorized
+			if authErr.internal {
+				status = http.StatusInternalServerError
 			}
+			errorJSON(w, status, authErr.msg)
 			return
 		}
 
-		// Load the associated user
-		user, err := s.db.GetUser(r.Context(), tokenData.UserID)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "failed to load user for API token", "userID", tokenData.UserID, "error", err)
-			errorJSON(w, http.StatusUnauthorized, "invalid or expired token")
-			return
-		}
-
-		ctx := context.WithValue(r.Context(), tokenKey, tokenData)
-		ctx = context.WithValue(ctx, userKey, &user)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		next.ServeHTTP(w, r.WithContext(withAuth(r.Context(), tokenData, user)))
 	})
 }
 

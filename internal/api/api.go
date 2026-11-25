@@ -58,6 +58,7 @@ func NewServer(ctx context.Context, conn *sql.DB, rds *redis.Client, mux *http.S
 		oidcProvider: provider,
 	}
 	srv.addRoutes(mux)
+	srv.addRPCRoutes(mux)
 	return srv, nil
 }
 
