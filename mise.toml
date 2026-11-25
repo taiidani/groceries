@@ -52,6 +52,12 @@ run = [
     "curl --fail --silent --location --output internal/server/assets/htmx-sse.dist.js https://unpkg.com/htmx-ext-sse@2.2.2",
 ]
 
+[tasks."generate:proto"]
+description = "Generate Protobuf code"
+sources = ["proto/**/*.proto", "buf.gen.yaml"]
+outputs = ["gen/**"]
+run = ["buf generate"]
+
 [tasks."generate:sqlc"]
 description = "Generate SQLC code"
 run = ["sqlc generate"]
