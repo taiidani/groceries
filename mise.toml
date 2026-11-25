@@ -26,6 +26,7 @@ sqlc = "latest"
 staticcheck = "latest"
 fnox = "latest"
 "github:pressly/goose" = "latest"
+buf = "latest"
 
 [vars]
 filename = 'groceries'
@@ -71,6 +72,10 @@ run = ["goose --no-versioning up"]
 [tasks.lint]
 depends = ["dependencies", "generate:*"]
 run = ["go vet ./...", "staticcheck ./..."]
+
+[tasks."lint:proto"]
+description = "Lint the Protobuf API definitions"
+run = ["buf lint"]
 
 [tasks."lint:sqlc"]
 run = ["sqlc vet"]

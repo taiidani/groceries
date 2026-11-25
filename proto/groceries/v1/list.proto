@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package groceries.v1;
+
+// Shopping list management.
+service ListService {
+  // Get the current shopping list.
+  rpc GetList(GetListRequest) returns (GetListResponse);
+
+  // Add an item to the shopping list.
+  //
+  // Either reference an existing item by ID, or provide a name to create a
+  // new item and immediately add it to the list.
+  //
+  // Fails with INVALID_ARGUMENT if neither is provided, NOT_FOUND if the
+  // referenced item does not exist, or ALREADY_EXISTS if the item is already
+  // on the list.
+  rpc AddToList(AddToListRequest) returns (AddToListResponse);
+
+  // Update a list item's quantity or done status.
+  //
+  // Only the fields that are set are changed. Fails with NOT_FOUND if the
+  // item is not on the list.
+  rpc UpdateListItem(UpdateListItemRequest) returns (UpdateListItemResponse);
+
+  // Remove an item from the shopping list.
+  //
+  // Succeeds even if the item is not on the list.
+  rpc RemoveFromList(RemoveFromListRequest) returns (RemoveFromListResponse);
+
+  // Finish shopping: remove all done items from the list.
+  rpc FinishShopping(FinishShoppingRequest) returns (FinishShoppingResponse);
+}
+
+message ListItem {
+  // ID of the list entry.
+  int64 id = 1;
+
+  int64 item_id = 2;
+  string item_name = 3;
+  int64 category_id = 4;
+  string quantity = 5;
+
+  // Whether this item has been picked up during the current shopping trip.
+  bool done = 6;
+}
+
+message ShoppingList {
+  repeated ListItem items = 1;
+
+  // Total number of items on the list.
+  int64 total = 2;
+
+  // Number of items already marked done.
+  int64 total_done = 3;
+}
+
+message GetListRequest {}
+
+message GetListResponse {
+  ShoppingList list = 1;
+}
+
+message AddToListRequest {
+  // The item to add: either an existing item by ID, or the name of a new
+  // item to create and immediately add to the list.
+  oneof item {
+    int64 item_id = 1;
+    string name = 2;
+  }
+
+  string quantity = 3;
+}
+
+message AddToListResponse {
+  ListItem item = 1;
+}
+
+message UpdateListItemRequest {
+  // Item ID (the grocery item ID, not the list entry ID).
+  int64 item_id = 1;
+
+  // New quantity. Unset leaves the quantity unchanged.
+  optional string quantity = 2;
+
+  // New done status. Unset leaves the status unchanged.
+  optional bool done = 3;
+}
+
+message UpdateListItemResponse {
+  ListItem item = 1;
+}
+
+message RemoveFromListRequest {
+  // Item ID (the grocery item ID, not the list entry ID).
+  int64 item_id = 1;
+}
+
+message RemoveFromListResponse {}
+
+message FinishShoppingRequest {}
+
+message FinishShoppingResponse {}

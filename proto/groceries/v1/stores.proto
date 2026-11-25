@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package groceries.v1;
+
+import "groceries/v1/categories.proto";
+
+// Store browsing.
+service StoreService {
+  // List all stores.
+  rpc ListStores(ListStoresRequest) returns (ListStoresResponse);
+
+  // Get a store by ID, including its categories.
+  //
+  // Fails with NOT_FOUND if the store does not exist. The returned
+  // categories do not populate item_count.
+  rpc GetStore(GetStoreRequest) returns (GetStoreResponse);
+}
+
+message Store {
+  int64 id = 1;
+  string name = 2;
+}
+
+message ListStoresRequest {}
+
+message ListStoresResponse {
+  repeated Store stores = 1;
+}
+
+message GetStoreRequest {
+  int64 id = 1;
+}
+
+message GetStoreResponse {
+  Store store = 1;
+  repeated Category categories = 2;
+}

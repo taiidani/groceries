@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package groceries.v1;
+
+import "google/protobuf/timestamp.proto";
+import "groceries/v1/users.proto";
+
+// Authentication and current user.
+service AuthService {
+  // Exchange an Authelia access token for an API token.
+  //
+  // The client first obtains an access token from Authelia via the OIDC
+  // Authorization Code flow with PKCE. The server validates it against
+  // Authelia's UserInfo endpoint and, on success, returns this API's own
+  // long-lived Bearer token for use in subsequent requests.
+  //
+  // This RPC is exempt from authentication. Fails with UNAUTHENTICATED if the
+  // access token is invalid or expired.
+  rpc Login(LoginRequest) returns (LoginResponse);
+
+  // Invalidate the current API token.
+  //
+  // Deletes the token from Redis, rendering it immediately invalid.
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+
+  // Get the currently authenticated user.
+  rpc Me(MeRequest) returns (MeResponse);
+}
+
+message LoginRequest {
+  // OAuth 2.0 access token issued by Authelia.
+  string access_token = 1;
+}
+
+message LoginResponse {
+  // Bearer token to use in subsequent requests.
+  string token = 1;
+
+  // Timestamp when the token expires.
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message MeRequest {}
+
+message MeResponse {
+  User user = 1;
+}

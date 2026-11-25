@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package groceries.v1;
+
+message User {
+  int64 id = 1;
+  string name = 2;
+
+  // Whether this user has administrator privileges.
+  bool admin = 3;
+}
