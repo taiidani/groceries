@@ -1,23 +1,12 @@
-FROM golang:1.27-alpine AS builder
-
-ENV CGO_ENABLED=0 GOOS=linux
-
-WORKDIR /app
-
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY --parents **/*.go internal ./
-
-RUN go build -o /groceries main.go
-
-# Deployable image
+# Packages the binary built by `mise run build` (see .github/workflows/main.yml).
+# The binary must be a static linux/amd64 build:
+#   GOOS=linux GOARCH=amd64 mise run build
 FROM alpine:latest
 
 RUN adduser -D appuser
 USER appuser
 
-COPY --from=builder /groceries /groceries
+COPY groceries /groceries
 
 EXPOSE 3000
 ENTRYPOINT ["/groceries"]
