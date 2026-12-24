@@ -10,7 +10,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5.6.1
+      - uses: jdx/mise-action@v5.6.2
       # Asset download, code generation and the static binary, all via mise.
       # Pinned to the Incus host's platform for the image below.
       - run: mise run build
@@ -47,14 +47,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5.6.1
+      - uses: jdx/mise-action@v5.6.2
       - run: mise run "lint*"
 
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5.6.1
+      - uses: jdx/mise-action@v5.6.2
       - run: mise run test
 
   e2e:
@@ -66,5 +66,5 @@ jobs:
       OIDC_CLIENT_SECRET: "e2e-test-placeholder-secret"
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5.6.1
+      - uses: jdx/mise-action@v5.6.2
       - run: mise run test:e2e
