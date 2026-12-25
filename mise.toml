@@ -20,7 +20,7 @@ GOOSE_MIGRATION_DIR = "./internal/db/migrations"
 [tools]
 go = "1.27"
 tuist = "latest"
-node = "26.5.1"
+node = "26.15.1"
 sqlc = "latest"
 "go:github.com/evanw/esbuild/cmd/esbuild" = "latest"
 "go:honnef.co/go/tools/cmd/staticcheck" = "latest"
