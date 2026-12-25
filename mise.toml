@@ -38,8 +38,8 @@ run = ["./{{vars.filename}}"]
 
 [tasks.build]
 description = "Build the server binary"
-depends = ["dependencies", "generate:*"]
-sources = ["internal/**/*.go", "main.go", "go.*"]
+depends = ["dependencies", "generate:sqlc"]
+sources = ["internal/**/*.go", "gen/**/*.go", "main.go", "go.*"]
 outputs = ["./{{vars.filename}}"]
 env.CGO_ENABLED = "0"
 run = ["go build -o ./{{vars.filename}}"]
@@ -56,7 +56,7 @@ run = [
 description = "Generate Protobuf code"
 sources = ["proto/**/*.proto", "buf.gen.yaml"]
 outputs = ["gen/**"]
-run = ["buf generate"]
+run = ["buf generate --clean"]
 
 [tasks."generate:sqlc"]
 description = "Generate SQLC code"
@@ -64,7 +64,7 @@ run = ["sqlc generate"]
 
 [tasks.test]
 description = "Unit tests"
-depends = ["dependencies", "generate:*"]
+depends = ["dependencies", "generate:sqlc"]
 env.DEV = "false"
 env.CGO_ENABLED = 1                                    # Required for -race
 run = ["go test -race -covermode=atomic -cover ./..."]
@@ -76,12 +76,22 @@ env.GOOSE_MIGRATION_DIR = "./internal/db/seeds"
 run = ["goose --no-versioning up"]
 
 [tasks.lint]
-depends = ["dependencies", "generate:*"]
+depends = ["dependencies", "generate:sqlc", "lint:*"]
 run = ["go vet ./...", "staticcheck ./..."]
 
 [tasks."lint:proto"]
-description = "Lint the Protobuf API definitions"
-run = ["buf lint"]
+description = "Lint the Protobuf API definitions and verify gen/go is up to date"
+run = """
+  set -eu
+  buf lint
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  buf generate --output "$tmp"
+  if ! diff -ru gen/go "$tmp/gen/go"; then
+    echo "gen/go is out of date with proto/; run 'mise run generate:proto' and commit the result." >&2
+    exit 1
+  fi
+"""
 
 [tasks."lint:sqlc"]
 run = ["sqlc vet"]

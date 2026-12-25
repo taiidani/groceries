@@ -12,8 +12,8 @@ graph LR
     Go --> API[internal/api]
 ```
 
-Generated code is gitignored.
-Run `mise run generate:proto` after editing a `.proto` file; `build`, `test` and `lint` do this automatically.
+Generated Go code in `gen/go` is committed so Go tooling (such as `go mod tidy` and Renovate) works on a clean checkout; other client outputs under `gen/` are gitignored.
+Run `mise run generate:proto` after editing a `.proto` file; `mise run lint:proto` verifies that `gen/go` matches `proto/`.
 
 ## Services
 

@@ -14,5 +14,6 @@ clients/ios/Tuist/.build/
 # Local git worktrees
 .worktrees/
 
-# Protobuf generated artifacts
-gen/
+# Protobuf generated artifacts (gen/go is committed so Go tooling and Renovate work on a clean checkout)
+gen/*
+!gen/go/
