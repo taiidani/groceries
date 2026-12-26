@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-redis/redis/v8"
+	"github.com/redis/go-redis/v9"
 )
 
 type Cache interface {
@@ -30,10 +30,6 @@ const (
 var (
 	ErrKeyNotFound = errors.New("key not found")
 )
-
-func NewRedisCache(client *redis.Client) Cache {
-	return &RedisStore{Client: client}
-}
 
 func NewClient(ctx context.Context) *redis.Client {
 	host, ok := os.LookupEnv("REDIS_HOST")
