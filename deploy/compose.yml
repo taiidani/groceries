@@ -32,7 +32,7 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
 
   groceries-postgres:
-    image: postgres:18
+    image: postgres:19
     user: "977:988"
     restart: unless-stopped
     environment:
