@@ -7,11 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-redis/redis/v8"
+	"github.com/redis/go-redis/v9"
 )
 
 type RedisStore struct {
 	Client *redis.Client
+}
+
+func NewRedisCache(client *redis.Client) Cache {
+	return &RedisStore{Client: client}
 }
 
 func (s *RedisStore) Set(ctx context.Context, key string, value any, expiration time.Duration) (err error) {
