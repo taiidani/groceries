@@ -37,7 +37,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          file: deploy/Dockerfile
+          file: Dockerfile
           platforms: linux/amd64
           push: ${{ github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
