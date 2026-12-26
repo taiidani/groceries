@@ -5,246 +5,267 @@
 package groceriesv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "github.com/taiidani/groceries/gen/go/groceries/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// ItemServiceName is the fully-qualified name of the ItemService service.
 	ItemServiceName = "groceries.v1.ItemService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ItemServiceListItemsProcedure is the fully-qualified name of the ItemService's ListItems RPC.
+	// ItemServiceListItemsProcedure is the procedure name of the ItemService's ListItems RPC.
 	ItemServiceListItemsProcedure = "/groceries.v1.ItemService/ListItems"
-	// ItemServiceCreateItemProcedure is the fully-qualified name of the ItemService's CreateItem RPC.
+	// ItemServiceCreateItemProcedure is the procedure name of the ItemService's CreateItem RPC.
 	ItemServiceCreateItemProcedure = "/groceries.v1.ItemService/CreateItem"
-	// ItemServiceGetItemProcedure is the fully-qualified name of the ItemService's GetItem RPC.
+	// ItemServiceGetItemProcedure is the procedure name of the ItemService's GetItem RPC.
 	ItemServiceGetItemProcedure = "/groceries.v1.ItemService/GetItem"
-	// ItemServiceUpdateItemProcedure is the fully-qualified name of the ItemService's UpdateItem RPC.
+	// ItemServiceUpdateItemProcedure is the procedure name of the ItemService's UpdateItem RPC.
 	ItemServiceUpdateItemProcedure = "/groceries.v1.ItemService/UpdateItem"
-	// ItemServiceDeleteItemProcedure is the fully-qualified name of the ItemService's DeleteItem RPC.
+	// ItemServiceDeleteItemProcedure is the procedure name of the ItemService's DeleteItem RPC.
 	ItemServiceDeleteItemProcedure = "/groceries.v1.ItemService/DeleteItem"
+)
+
+var (
+	itemServiceListItemsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods().ByName("ListItems"),
+			Procedure:  ItemServiceListItemsProcedure,
+		}
+	})
+	itemServiceCreateItemSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods().ByName("CreateItem"),
+			Procedure:  ItemServiceCreateItemProcedure,
+		}
+	})
+	itemServiceGetItemSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods().ByName("GetItem"),
+			Procedure:  ItemServiceGetItemProcedure,
+		}
+	})
+	itemServiceUpdateItemSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods().ByName("UpdateItem"),
+			Procedure:  ItemServiceUpdateItemProcedure,
+		}
+	})
+	itemServiceDeleteItemSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods().ByName("DeleteItem"),
+			Procedure:  ItemServiceDeleteItemProcedure,
+		}
+	})
 )
 
 // ItemServiceClient is a client for the groceries.v1.ItemService service.
 type ItemServiceClient interface {
 	// List all items, optionally filtered.
-	ListItems(context.Context, *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error)
+	ListItems(context.Context, *v1.ListItemsRequest) (*v1.ListItemsResponse, error)
 	// Create a new item.
 	//
 	// Fails with INVALID_ARGUMENT if the name or category_id is missing.
-	CreateItem(context.Context, *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error)
+	CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error)
 	// Get an item by ID.
 	//
 	// Fails with NOT_FOUND if the item does not exist.
-	GetItem(context.Context, *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error)
+	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
 	// Update an item.
 	//
 	// Replaces the item's name and category. Fails with INVALID_ARGUMENT if the
 	// name or category_id is missing, or NOT_FOUND if the item does not exist.
-	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
+	UpdateItem(context.Context, *v1.UpdateItemRequest) (*v1.UpdateItemResponse, error)
 	// Delete an item.
 	//
 	// Fails with NOT_FOUND if the item does not exist, or FAILED_PRECONDITION if
 	// the item is still referenced elsewhere (e.g. in recipes).
-	DeleteItem(context.Context, *connect.Request[v1.DeleteItemRequest]) (*connect.Response[v1.DeleteItemResponse], error)
+	DeleteItem(context.Context, *v1.DeleteItemRequest) (*v1.DeleteItemResponse, error)
 }
 
-// NewItemServiceClient constructs a client for the groceries.v1.ItemService service. By default, it
-// uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and sends
-// uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or
-// connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewItemServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ItemServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	itemServiceMethods := v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods()
-	return &itemServiceClient{
-		listItems: connect.NewClient[v1.ListItemsRequest, v1.ListItemsResponse](
-			httpClient,
-			baseURL+ItemServiceListItemsProcedure,
-			connect.WithSchema(itemServiceMethods.ByName("ListItems")),
-			connect.WithClientOptions(opts...),
-		),
-		createItem: connect.NewClient[v1.CreateItemRequest, v1.CreateItemResponse](
-			httpClient,
-			baseURL+ItemServiceCreateItemProcedure,
-			connect.WithSchema(itemServiceMethods.ByName("CreateItem")),
-			connect.WithClientOptions(opts...),
-		),
-		getItem: connect.NewClient[v1.GetItemRequest, v1.GetItemResponse](
-			httpClient,
-			baseURL+ItemServiceGetItemProcedure,
-			connect.WithSchema(itemServiceMethods.ByName("GetItem")),
-			connect.WithClientOptions(opts...),
-		),
-		updateItem: connect.NewClient[v1.UpdateItemRequest, v1.UpdateItemResponse](
-			httpClient,
-			baseURL+ItemServiceUpdateItemProcedure,
-			connect.WithSchema(itemServiceMethods.ByName("UpdateItem")),
-			connect.WithClientOptions(opts...),
-		),
-		deleteItem: connect.NewClient[v1.DeleteItemRequest, v1.DeleteItemResponse](
-			httpClient,
-			baseURL+ItemServiceDeleteItemProcedure,
-			connect.WithSchema(itemServiceMethods.ByName("DeleteItem")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// itemServiceClient implements ItemServiceClient.
-type itemServiceClient struct {
-	listItems  *connect.Client[v1.ListItemsRequest, v1.ListItemsResponse]
-	createItem *connect.Client[v1.CreateItemRequest, v1.CreateItemResponse]
-	getItem    *connect.Client[v1.GetItemRequest, v1.GetItemResponse]
-	updateItem *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
-	deleteItem *connect.Client[v1.DeleteItemRequest, v1.DeleteItemResponse]
-}
-
-// ListItems calls groceries.v1.ItemService.ListItems.
-func (c *itemServiceClient) ListItems(ctx context.Context, req *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error) {
-	return c.listItems.CallUnary(ctx, req)
-}
-
-// CreateItem calls groceries.v1.ItemService.CreateItem.
-func (c *itemServiceClient) CreateItem(ctx context.Context, req *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error) {
-	return c.createItem.CallUnary(ctx, req)
-}
-
-// GetItem calls groceries.v1.ItemService.GetItem.
-func (c *itemServiceClient) GetItem(ctx context.Context, req *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error) {
-	return c.getItem.CallUnary(ctx, req)
-}
-
-// UpdateItem calls groceries.v1.ItemService.UpdateItem.
-func (c *itemServiceClient) UpdateItem(ctx context.Context, req *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error) {
-	return c.updateItem.CallUnary(ctx, req)
-}
-
-// DeleteItem calls groceries.v1.ItemService.DeleteItem.
-func (c *itemServiceClient) DeleteItem(ctx context.Context, req *connect.Request[v1.DeleteItemRequest]) (*connect.Response[v1.DeleteItemResponse], error) {
-	return c.deleteItem.CallUnary(ctx, req)
+// NewItemServiceClient constructs a client for the groceries.v1.ItemService service. Multiple
+// service clients may share a single connect.Client.
+func NewItemServiceClient(client *connect.Client) ItemServiceClient {
+	return &itemServiceClient{client: client}
 }
 
 // ItemServiceHandler is an implementation of the groceries.v1.ItemService service.
 type ItemServiceHandler interface {
 	// List all items, optionally filtered.
-	ListItems(context.Context, *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error)
+	ListItems(context.Context, *v1.ListItemsRequest) (*v1.ListItemsResponse, error)
 	// Create a new item.
 	//
 	// Fails with INVALID_ARGUMENT if the name or category_id is missing.
-	CreateItem(context.Context, *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error)
+	CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error)
 	// Get an item by ID.
 	//
 	// Fails with NOT_FOUND if the item does not exist.
-	GetItem(context.Context, *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error)
+	GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error)
 	// Update an item.
 	//
 	// Replaces the item's name and category. Fails with INVALID_ARGUMENT if the
 	// name or category_id is missing, or NOT_FOUND if the item does not exist.
-	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
+	UpdateItem(context.Context, *v1.UpdateItemRequest) (*v1.UpdateItemResponse, error)
 	// Delete an item.
 	//
 	// Fails with NOT_FOUND if the item does not exist, or FAILED_PRECONDITION if
 	// the item is still referenced elsewhere (e.g. in recipes).
-	DeleteItem(context.Context, *connect.Request[v1.DeleteItemRequest]) (*connect.Response[v1.DeleteItemResponse], error)
+	DeleteItem(context.Context, *v1.DeleteItemRequest) (*v1.DeleteItemResponse, error)
 }
 
-// NewItemServiceHandler builds an HTTP handler from the service implementation. It returns the path
-// on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewItemServiceHandler(svc ItemServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	itemServiceMethods := v1.File_groceries_v1_items_proto.Services().ByName("ItemService").Methods()
-	itemServiceListItemsHandler := connect.NewUnaryHandler(
-		ItemServiceListItemsProcedure,
-		svc.ListItems,
-		connect.WithSchema(itemServiceMethods.ByName("ListItems")),
-		connect.WithHandlerOptions(opts...),
+// RegisterItemServiceHandler registers svc as the groceries.v1.ItemService implementation on
+// server.
+func RegisterItemServiceHandler(server *connect.Server, svc ItemServiceHandler) {
+	adapter := itemServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: itemServiceListItemsSpec(), Handler: adapter.listItems},
+		connect.Method{Spec: itemServiceCreateItemSpec(), Handler: adapter.createItem},
+		connect.Method{Spec: itemServiceGetItemSpec(), Handler: adapter.getItem},
+		connect.Method{Spec: itemServiceUpdateItemSpec(), Handler: adapter.updateItem},
+		connect.Method{Spec: itemServiceDeleteItemSpec(), Handler: adapter.deleteItem},
 	)
-	itemServiceCreateItemHandler := connect.NewUnaryHandler(
-		ItemServiceCreateItemProcedure,
-		svc.CreateItem,
-		connect.WithSchema(itemServiceMethods.ByName("CreateItem")),
-		connect.WithHandlerOptions(opts...),
-	)
-	itemServiceGetItemHandler := connect.NewUnaryHandler(
-		ItemServiceGetItemProcedure,
-		svc.GetItem,
-		connect.WithSchema(itemServiceMethods.ByName("GetItem")),
-		connect.WithHandlerOptions(opts...),
-	)
-	itemServiceUpdateItemHandler := connect.NewUnaryHandler(
-		ItemServiceUpdateItemProcedure,
-		svc.UpdateItem,
-		connect.WithSchema(itemServiceMethods.ByName("UpdateItem")),
-		connect.WithHandlerOptions(opts...),
-	)
-	itemServiceDeleteItemHandler := connect.NewUnaryHandler(
-		ItemServiceDeleteItemProcedure,
-		svc.DeleteItem,
-		connect.WithSchema(itemServiceMethods.ByName("DeleteItem")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/groceries.v1.ItemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case ItemServiceListItemsProcedure:
-			itemServiceListItemsHandler.ServeHTTP(w, r)
-		case ItemServiceCreateItemProcedure:
-			itemServiceCreateItemHandler.ServeHTTP(w, r)
-		case ItemServiceGetItemProcedure:
-			itemServiceGetItemHandler.ServeHTTP(w, r)
-		case ItemServiceUpdateItemProcedure:
-			itemServiceUpdateItemHandler.ServeHTTP(w, r)
-		case ItemServiceDeleteItemProcedure:
-			itemServiceDeleteItemHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedItemServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedItemServiceHandler struct{}
 
-func (UnimplementedItemServiceHandler) ListItems(context.Context, *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.ItemService.ListItems is not implemented"))
+func (UnimplementedItemServiceHandler) ListItems(context.Context, *v1.ListItemsRequest) (*v1.ListItemsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.ItemService.ListItems is not implemented")
 }
 
-func (UnimplementedItemServiceHandler) CreateItem(context.Context, *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.ItemService.CreateItem is not implemented"))
+func (UnimplementedItemServiceHandler) CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.ItemService.CreateItem is not implemented")
 }
 
-func (UnimplementedItemServiceHandler) GetItem(context.Context, *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.ItemService.GetItem is not implemented"))
+func (UnimplementedItemServiceHandler) GetItem(context.Context, *v1.GetItemRequest) (*v1.GetItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.ItemService.GetItem is not implemented")
 }
 
-func (UnimplementedItemServiceHandler) UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.ItemService.UpdateItem is not implemented"))
+func (UnimplementedItemServiceHandler) UpdateItem(context.Context, *v1.UpdateItemRequest) (*v1.UpdateItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.ItemService.UpdateItem is not implemented")
 }
 
-func (UnimplementedItemServiceHandler) DeleteItem(context.Context, *connect.Request[v1.DeleteItemRequest]) (*connect.Response[v1.DeleteItemResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.ItemService.DeleteItem is not implemented"))
+func (UnimplementedItemServiceHandler) DeleteItem(context.Context, *v1.DeleteItemRequest) (*v1.DeleteItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.ItemService.DeleteItem is not implemented")
+}
+
+type itemServiceClient struct {
+	client *connect.Client
+}
+
+func (c *itemServiceClient) ListItems(ctx context.Context, req *v1.ListItemsRequest) (*v1.ListItemsResponse, error) {
+	var res v1.ListItemsResponse
+	if err := c.client.CallUnary(ctx, itemServiceListItemsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) CreateItem(ctx context.Context, req *v1.CreateItemRequest) (*v1.CreateItemResponse, error) {
+	var res v1.CreateItemResponse
+	if err := c.client.CallUnary(ctx, itemServiceCreateItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) GetItem(ctx context.Context, req *v1.GetItemRequest) (*v1.GetItemResponse, error) {
+	var res v1.GetItemResponse
+	if err := c.client.CallUnary(ctx, itemServiceGetItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) UpdateItem(ctx context.Context, req *v1.UpdateItemRequest) (*v1.UpdateItemResponse, error) {
+	var res v1.UpdateItemResponse
+	if err := c.client.CallUnary(ctx, itemServiceUpdateItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) DeleteItem(ctx context.Context, req *v1.DeleteItemRequest) (*v1.DeleteItemResponse, error) {
+	var res v1.DeleteItemResponse
+	if err := c.client.CallUnary(ctx, itemServiceDeleteItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type itemServiceHandler struct{ svc ItemServiceHandler }
+
+func (h itemServiceHandler) listItems(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListItemsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListItems(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) createItem(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) getItem(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) updateItem(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) deleteItem(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }
