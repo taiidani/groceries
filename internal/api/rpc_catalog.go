@@ -3,14 +3,14 @@ package api
 import (
 	"context"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	groceriesv1 "github.com/taiidani/groceries/gen/go/groceries/v1"
 )
 
 // storeRPC implements groceriesv1connect.StoreServiceHandler.
 type storeRPC struct{ s *Server }
 
-func (r *storeRPC) ListStores(ctx context.Context, _ *connect.Request[groceriesv1.ListStoresRequest]) (*connect.Response[groceriesv1.ListStoresResponse], error) {
+func (r *storeRPC) ListStores(ctx context.Context, _ *groceriesv1.ListStoresRequest) (*groceriesv1.ListStoresResponse, error) {
 	stores, err := r.s.svc.ListStores(ctx)
 	if err != nil {
 		return nil, rpcInternalError(ctx, err)
@@ -21,11 +21,11 @@ func (r *storeRPC) ListStores(ctx context.Context, _ *connect.Request[groceriesv
 		ret = append(ret, storeToProto(store))
 	}
 
-	return connect.NewResponse(&groceriesv1.ListStoresResponse{Stores: ret}), nil
+	return &groceriesv1.ListStoresResponse{Stores: ret}, nil
 }
 
-func (r *storeRPC) GetStore(ctx context.Context, req *connect.Request[groceriesv1.GetStoreRequest]) (*connect.Response[groceriesv1.GetStoreResponse], error) {
-	id, err := rpcID("id", req.Msg.GetId())
+func (r *storeRPC) GetStore(ctx context.Context, req *groceriesv1.GetStoreRequest) (*groceriesv1.GetStoreResponse, error) {
+	id, err := rpcID("id", req.GetId())
 	if err != nil {
 		return nil, err
 	}
@@ -40,16 +40,16 @@ func (r *storeRPC) GetStore(ctx context.Context, req *connect.Request[groceriesv
 		categories = append(categories, categoryToProto(category))
 	}
 
-	return connect.NewResponse(&groceriesv1.GetStoreResponse{
+	return &groceriesv1.GetStoreResponse{
 		Store:      storeToProto(detail.Store),
 		Categories: categories,
-	}), nil
+	}, nil
 }
 
 // categoryRPC implements groceriesv1connect.CategoryServiceHandler.
 type categoryRPC struct{ s *Server }
 
-func (r *categoryRPC) ListCategories(ctx context.Context, _ *connect.Request[groceriesv1.ListCategoriesRequest]) (*connect.Response[groceriesv1.ListCategoriesResponse], error) {
+func (r *categoryRPC) ListCategories(ctx context.Context, _ *groceriesv1.ListCategoriesRequest) (*groceriesv1.ListCategoriesResponse, error) {
 	categories, err := r.s.svc.ListCategoriesWithItemCount(ctx)
 	if err != nil {
 		return nil, rpcInternalError(ctx, err)
@@ -66,11 +66,11 @@ func (r *categoryRPC) ListCategories(ctx context.Context, _ *connect.Request[gro
 		})
 	}
 
-	return connect.NewResponse(&groceriesv1.ListCategoriesResponse{Categories: ret}), nil
+	return &groceriesv1.ListCategoriesResponse{Categories: ret}, nil
 }
 
-func (r *categoryRPC) GetCategory(ctx context.Context, req *connect.Request[groceriesv1.GetCategoryRequest]) (*connect.Response[groceriesv1.GetCategoryResponse], error) {
-	id, err := rpcID("id", req.Msg.GetId())
+func (r *categoryRPC) GetCategory(ctx context.Context, req *groceriesv1.GetCategoryRequest) (*groceriesv1.GetCategoryResponse, error) {
+	id, err := rpcID("id", req.GetId())
 	if err != nil {
 		return nil, err
 	}
@@ -89,8 +89,8 @@ func (r *categoryRPC) GetCategory(ctx context.Context, req *connect.Request[groc
 		})
 	}
 
-	return connect.NewResponse(&groceriesv1.GetCategoryResponse{
+	return &groceriesv1.GetCategoryResponse{
 		Category: categoryToProto(detail.Category),
 		Items:    items,
-	}), nil
+	}, nil
 }

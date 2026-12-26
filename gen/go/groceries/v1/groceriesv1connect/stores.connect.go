@@ -5,142 +5,139 @@
 package groceriesv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "github.com/taiidani/groceries/gen/go/groceries/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// StoreServiceName is the fully-qualified name of the StoreService service.
 	StoreServiceName = "groceries.v1.StoreService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// StoreServiceListStoresProcedure is the fully-qualified name of the StoreService's ListStores RPC.
+	// StoreServiceListStoresProcedure is the procedure name of the StoreService's ListStores RPC.
 	StoreServiceListStoresProcedure = "/groceries.v1.StoreService/ListStores"
-	// StoreServiceGetStoreProcedure is the fully-qualified name of the StoreService's GetStore RPC.
+	// StoreServiceGetStoreProcedure is the procedure name of the StoreService's GetStore RPC.
 	StoreServiceGetStoreProcedure = "/groceries.v1.StoreService/GetStore"
+)
+
+var (
+	storeServiceListStoresSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_stores_proto.Services().ByName("StoreService").Methods().ByName("ListStores"),
+			Procedure:  StoreServiceListStoresProcedure,
+		}
+	})
+	storeServiceGetStoreSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_stores_proto.Services().ByName("StoreService").Methods().ByName("GetStore"),
+			Procedure:  StoreServiceGetStoreProcedure,
+		}
+	})
 )
 
 // StoreServiceClient is a client for the groceries.v1.StoreService service.
 type StoreServiceClient interface {
 	// List all stores.
-	ListStores(context.Context, *connect.Request[v1.ListStoresRequest]) (*connect.Response[v1.ListStoresResponse], error)
+	ListStores(context.Context, *v1.ListStoresRequest) (*v1.ListStoresResponse, error)
 	// Get a store by ID, including its categories.
 	//
 	// Fails with NOT_FOUND if the store does not exist. The returned
 	// categories do not populate item_count.
-	GetStore(context.Context, *connect.Request[v1.GetStoreRequest]) (*connect.Response[v1.GetStoreResponse], error)
+	GetStore(context.Context, *v1.GetStoreRequest) (*v1.GetStoreResponse, error)
 }
 
-// NewStoreServiceClient constructs a client for the groceries.v1.StoreService service. By default,
-// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
-// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
-// or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewStoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) StoreServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	storeServiceMethods := v1.File_groceries_v1_stores_proto.Services().ByName("StoreService").Methods()
-	return &storeServiceClient{
-		listStores: connect.NewClient[v1.ListStoresRequest, v1.ListStoresResponse](
-			httpClient,
-			baseURL+StoreServiceListStoresProcedure,
-			connect.WithSchema(storeServiceMethods.ByName("ListStores")),
-			connect.WithClientOptions(opts...),
-		),
-		getStore: connect.NewClient[v1.GetStoreRequest, v1.GetStoreResponse](
-			httpClient,
-			baseURL+StoreServiceGetStoreProcedure,
-			connect.WithSchema(storeServiceMethods.ByName("GetStore")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// storeServiceClient implements StoreServiceClient.
-type storeServiceClient struct {
-	listStores *connect.Client[v1.ListStoresRequest, v1.ListStoresResponse]
-	getStore   *connect.Client[v1.GetStoreRequest, v1.GetStoreResponse]
-}
-
-// ListStores calls groceries.v1.StoreService.ListStores.
-func (c *storeServiceClient) ListStores(ctx context.Context, req *connect.Request[v1.ListStoresRequest]) (*connect.Response[v1.ListStoresResponse], error) {
-	return c.listStores.CallUnary(ctx, req)
-}
-
-// GetStore calls groceries.v1.StoreService.GetStore.
-func (c *storeServiceClient) GetStore(ctx context.Context, req *connect.Request[v1.GetStoreRequest]) (*connect.Response[v1.GetStoreResponse], error) {
-	return c.getStore.CallUnary(ctx, req)
+// NewStoreServiceClient constructs a client for the groceries.v1.StoreService service. Multiple
+// service clients may share a single connect.Client.
+func NewStoreServiceClient(client *connect.Client) StoreServiceClient {
+	return &storeServiceClient{client: client}
 }
 
 // StoreServiceHandler is an implementation of the groceries.v1.StoreService service.
 type StoreServiceHandler interface {
 	// List all stores.
-	ListStores(context.Context, *connect.Request[v1.ListStoresRequest]) (*connect.Response[v1.ListStoresResponse], error)
+	ListStores(context.Context, *v1.ListStoresRequest) (*v1.ListStoresResponse, error)
 	// Get a store by ID, including its categories.
 	//
 	// Fails with NOT_FOUND if the store does not exist. The returned
 	// categories do not populate item_count.
-	GetStore(context.Context, *connect.Request[v1.GetStoreRequest]) (*connect.Response[v1.GetStoreResponse], error)
+	GetStore(context.Context, *v1.GetStoreRequest) (*v1.GetStoreResponse, error)
 }
 
-// NewStoreServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewStoreServiceHandler(svc StoreServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	storeServiceMethods := v1.File_groceries_v1_stores_proto.Services().ByName("StoreService").Methods()
-	storeServiceListStoresHandler := connect.NewUnaryHandler(
-		StoreServiceListStoresProcedure,
-		svc.ListStores,
-		connect.WithSchema(storeServiceMethods.ByName("ListStores")),
-		connect.WithHandlerOptions(opts...),
+// RegisterStoreServiceHandler registers svc as the groceries.v1.StoreService implementation on
+// server.
+func RegisterStoreServiceHandler(server *connect.Server, svc StoreServiceHandler) {
+	adapter := storeServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: storeServiceListStoresSpec(), Handler: adapter.listStores},
+		connect.Method{Spec: storeServiceGetStoreSpec(), Handler: adapter.getStore},
 	)
-	storeServiceGetStoreHandler := connect.NewUnaryHandler(
-		StoreServiceGetStoreProcedure,
-		svc.GetStore,
-		connect.WithSchema(storeServiceMethods.ByName("GetStore")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/groceries.v1.StoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case StoreServiceListStoresProcedure:
-			storeServiceListStoresHandler.ServeHTTP(w, r)
-		case StoreServiceGetStoreProcedure:
-			storeServiceGetStoreHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedStoreServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedStoreServiceHandler struct{}
 
-func (UnimplementedStoreServiceHandler) ListStores(context.Context, *connect.Request[v1.ListStoresRequest]) (*connect.Response[v1.ListStoresResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.StoreService.ListStores is not implemented"))
+func (UnimplementedStoreServiceHandler) ListStores(context.Context, *v1.ListStoresRequest) (*v1.ListStoresResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.StoreService.ListStores is not implemented")
 }
 
-func (UnimplementedStoreServiceHandler) GetStore(context.Context, *connect.Request[v1.GetStoreRequest]) (*connect.Response[v1.GetStoreResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.StoreService.GetStore is not implemented"))
+func (UnimplementedStoreServiceHandler) GetStore(context.Context, *v1.GetStoreRequest) (*v1.GetStoreResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.StoreService.GetStore is not implemented")
+}
+
+type storeServiceClient struct {
+	client *connect.Client
+}
+
+func (c *storeServiceClient) ListStores(ctx context.Context, req *v1.ListStoresRequest) (*v1.ListStoresResponse, error) {
+	var res v1.ListStoresResponse
+	if err := c.client.CallUnary(ctx, storeServiceListStoresSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *storeServiceClient) GetStore(ctx context.Context, req *v1.GetStoreRequest) (*v1.GetStoreResponse, error) {
+	var res v1.GetStoreResponse
+	if err := c.client.CallUnary(ctx, storeServiceGetStoreSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type storeServiceHandler struct{ svc StoreServiceHandler }
+
+func (h storeServiceHandler) listStores(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListStoresRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListStores(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h storeServiceHandler) getStore(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetStoreRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetStore(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

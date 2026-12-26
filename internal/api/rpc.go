@@ -3,12 +3,12 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	groceriesv1 "github.com/taiidani/groceries/gen/go/groceries/v1"
 	"github.com/taiidani/groceries/gen/go/groceries/v1/groceriesv1connect"
 	"github.com/taiidani/groceries/internal/db/models"
@@ -18,45 +18,56 @@ import (
 
 var errMissingItem = errors.New("one of item_id or name is required")
 
+// otelServeMux adapts *http.ServeMux to connecthttp.ServeMux, wrapping each
+// mounted Connect handler with OpenTelemetry HTTP instrumentation.
+type otelServeMux struct{ mux *http.ServeMux }
+
+func (m otelServeMux) Handle(pattern string, handler http.Handler) {
+	m.mux.Handle(pattern, otelhttp.NewHandler(handler, pattern))
+}
+
 // addRPCRoutes registers the Connect services. Each service is mounted under
 // its own /groceries.v1.<Service>/ prefix, so these routes never overlap with
 // the REST routes under /api/v1/.
 func (s *Server) addRPCRoutes(mux *http.ServeMux) {
-	opts := connect.WithInterceptors(s.rpcAuthInterceptor())
+	rpcServer := connect.NewServer(s.rpcAuthInterceptor())
 
-	mount := func(path string, h http.Handler) {
-		mux.Handle(path, otelhttp.NewHandler(h, path))
-	}
+	groceriesv1connect.RegisterAuthServiceHandler(rpcServer, &authRPC{s})
+	groceriesv1connect.RegisterStoreServiceHandler(rpcServer, &storeRPC{s})
+	groceriesv1connect.RegisterCategoryServiceHandler(rpcServer, &categoryRPC{s})
+	groceriesv1connect.RegisterItemServiceHandler(rpcServer, &itemRPC{s})
+	groceriesv1connect.RegisterListServiceHandler(rpcServer, &listRPC{s})
 
-	mount(groceriesv1connect.NewAuthServiceHandler(&authRPC{s}, opts))
-	mount(groceriesv1connect.NewStoreServiceHandler(&storeRPC{s}, opts))
-	mount(groceriesv1connect.NewCategoryServiceHandler(&categoryRPC{s}, opts))
-	mount(groceriesv1connect.NewItemServiceHandler(&itemRPC{s}, opts))
-	mount(groceriesv1connect.NewListServiceHandler(&listRPC{s}, opts))
+	connecthttp.Mount(otelServeMux{mux}, rpcServer)
 }
 
-// rpcAuthInterceptor authenticates every unary call with the Bearer token in
+// rpcAuthInterceptor authenticates every RPC call with the Bearer token in
 // the Authorization header, except for procedures that must be reachable
 // without credentials.
-func (s *Server) rpcAuthInterceptor() connect.Interceptor {
-	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			if req.Spec().Procedure == groceriesv1connect.AuthServiceLoginProcedure {
-				return next(ctx, req)
+func (s *Server) rpcAuthInterceptor() connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			if spec.Procedure == groceriesv1connect.AuthServiceLoginProcedure {
+				return next(ctx, spec, stream)
 			}
 
-			tokenData, user, authErr := s.authenticate(ctx, req.Header().Get("Authorization"))
+			var authHeader string
+			if info, ok := connect.CallInfoForServerContext(ctx); ok {
+				authHeader = info.RequestHeader().Get("Authorization")
+			}
+
+			tokenData, user, authErr := s.authenticate(ctx, authHeader)
 			if authErr != nil {
 				code := connect.CodeUnauthenticated
 				if authErr.internal {
 					code = connect.CodeInternal
 				}
-				return nil, connect.NewError(code, authErr)
+				return connect.NewError(code, authErr.Error()).WithCause(authErr)
 			}
 
-			return next(withAuth(ctx, tokenData, user), req)
+			return next(withAuth(ctx, tokenData, user), spec, stream)
 		}
-	})
+	}
 }
 
 // rpcError maps a service-layer error onto a Connect error. resource names
@@ -67,11 +78,11 @@ func (s *Server) rpcAuthInterceptor() connect.Interceptor {
 func rpcError(ctx context.Context, err error, resource string, conflict connect.Code) error {
 	switch {
 	case errors.Is(err, service.ErrValidation):
-		return connect.NewError(connect.CodeInvalidArgument, err)
+		return connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
 	case errors.Is(err, service.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, fmt.Errorf("%s not found", resource))
+		return connect.Errorf(connect.CodeNotFound, "%s not found", resource)
 	case errors.Is(err, service.ErrConflict):
-		return connect.NewError(conflict, err)
+		return connect.NewError(conflict, err.Error()).WithCause(err)
 	default:
 		return rpcInternalError(ctx, err)
 	}
@@ -81,14 +92,14 @@ func rpcError(ctx context.Context, err error, resource string, conflict connect.
 // error is intentionally not forwarded to the client.
 func rpcInternalError(ctx context.Context, err error) error {
 	slog.ErrorContext(ctx, "internal RPC error", "error", err)
-	return connect.NewError(connect.CodeInternal, errors.New("an unexpected error occurred"))
+	return connect.NewError(connect.CodeInternal, "an unexpected error occurred")
 }
 
 // rpcID narrows a wire ID to the int32 used by the database, rejecting values
 // that cannot refer to any row instead of silently wrapping.
 func rpcID(name string, id int64) (int32, error) {
 	if id < math.MinInt32 || id > math.MaxInt32 {
-		return 0, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s is out of range", name))
+		return 0, connect.Errorf(connect.CodeInvalidArgument, "%s is out of range", name)
 	}
 	return int32(id), nil
 }

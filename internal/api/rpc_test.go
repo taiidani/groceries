@@ -8,7 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/DATA-DOG/go-sqlmock"
 	groceriesv1 "github.com/taiidani/groceries/gen/go/groceries/v1"
 	"github.com/taiidani/groceries/gen/go/groceries/v1/groceriesv1connect"
@@ -62,12 +63,13 @@ func expectUser(mock sqlmock.Sqlmock) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "admin"}).AddRow(1, "ryan", true))
 }
 
-func bearer[T any](token string, msg *T) *connect.Request[T] {
-	req := connect.NewRequest(msg)
-	if token != "" {
-		req.Header().Set("Authorization", "Bearer "+token)
+func withBearer(ctx context.Context, token string) context.Context {
+	if token == "" {
+		return ctx
 	}
-	return req
+	ctx, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set("Authorization", "Bearer "+token)
+	return ctx
 }
 
 func wantCode(t *testing.T, err error, want connect.Code) {
@@ -85,23 +87,23 @@ func TestRPCAuthInterceptor(t *testing.T) {
 	t.Parallel()
 
 	ts, srv, mock := newRPCTestServer(t)
-	auth := groceriesv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
+	auth := groceriesv1connect.NewAuthServiceClient(connect.NewClient(connecthttp.NewTransport(ts.Client(), ts.URL)))
 	ctx := context.Background()
 
 	t.Run("missing token is unauthenticated", func(t *testing.T) {
-		_, err := auth.Me(ctx, bearer("", &groceriesv1.MeRequest{}))
+		_, err := auth.Me(ctx, &groceriesv1.MeRequest{})
 		wantCode(t, err, connect.CodeUnauthenticated)
 	})
 
 	t.Run("unknown token is unauthenticated", func(t *testing.T) {
-		_, err := auth.Me(ctx, bearer("nope", &groceriesv1.MeRequest{}))
+		_, err := auth.Me(withBearer(ctx, "nope"), &groceriesv1.MeRequest{})
 		wantCode(t, err, connect.CodeUnauthenticated)
 	})
 
 	t.Run("login is exempt from authentication", func(t *testing.T) {
 		// Reaching the handler's own validation proves the interceptor let
 		// the unauthenticated call through.
-		_, err := auth.Login(ctx, bearer("", &groceriesv1.LoginRequest{}))
+		_, err := auth.Login(ctx, &groceriesv1.LoginRequest{})
 		wantCode(t, err, connect.CodeInvalidArgument)
 	})
 
@@ -110,11 +112,11 @@ func TestRPCAuthInterceptor(t *testing.T) {
 		expectUser(mock) // interceptor
 		expectUser(mock) // Me re-fetch
 
-		resp, err := auth.Me(ctx, bearer(token, &groceriesv1.MeRequest{}))
+		resp, err := auth.Me(withBearer(ctx, token), &groceriesv1.MeRequest{})
 		if err != nil {
 			t.Fatalf("me: %v", err)
 		}
-		if got := resp.Msg.GetUser(); got.GetId() != 1 || got.GetName() != "ryan" || !got.GetAdmin() {
+		if got := resp.GetUser(); got.GetId() != 1 || got.GetName() != "ryan" || !got.GetAdmin() {
 			t.Fatalf("unexpected user: %v", got)
 		}
 	})
@@ -123,11 +125,11 @@ func TestRPCAuthInterceptor(t *testing.T) {
 		token := issueToken(t, srv)
 		expectUser(mock) // interceptor on Logout
 
-		if _, err := auth.Logout(ctx, bearer(token, &groceriesv1.LogoutRequest{})); err != nil {
+		if _, err := auth.Logout(withBearer(ctx, token), &groceriesv1.LogoutRequest{}); err != nil {
 			t.Fatalf("logout: %v", err)
 		}
 
-		_, err := auth.Me(ctx, bearer(token, &groceriesv1.MeRequest{}))
+		_, err := auth.Me(withBearer(ctx, token), &groceriesv1.MeRequest{})
 		wantCode(t, err, connect.CodeUnauthenticated)
 	})
 
@@ -140,19 +142,19 @@ func TestRPCListServiceValidation(t *testing.T) {
 	t.Parallel()
 
 	ts, srv, mock := newRPCTestServer(t)
-	list := groceriesv1connect.NewListServiceClient(ts.Client(), ts.URL)
+	list := groceriesv1connect.NewListServiceClient(connect.NewClient(connecthttp.NewTransport(ts.Client(), ts.URL)))
 	token := issueToken(t, srv)
 	ctx := context.Background()
 
 	t.Run("AddToList requires an item", func(t *testing.T) {
 		expectUser(mock)
-		_, err := list.AddToList(ctx, bearer(token, &groceriesv1.AddToListRequest{Quantity: "2"}))
+		_, err := list.AddToList(withBearer(ctx, token), &groceriesv1.AddToListRequest{Quantity: "2"})
 		wantCode(t, err, connect.CodeInvalidArgument)
 	})
 
 	t.Run("item_id out of range", func(t *testing.T) {
 		expectUser(mock)
-		_, err := list.RemoveFromList(ctx, bearer(token, &groceriesv1.RemoveFromListRequest{ItemId: 1 << 40}))
+		_, err := list.RemoveFromList(withBearer(ctx, token), &groceriesv1.RemoveFromListRequest{ItemId: 1 << 40})
 		wantCode(t, err, connect.CodeInvalidArgument)
 	})
 

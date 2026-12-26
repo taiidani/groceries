@@ -5,144 +5,141 @@
 package groceriesv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "github.com/taiidani/groceries/gen/go/groceries/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// CategoryServiceName is the fully-qualified name of the CategoryService service.
 	CategoryServiceName = "groceries.v1.CategoryService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// CategoryServiceListCategoriesProcedure is the fully-qualified name of the CategoryService's
+	// CategoryServiceListCategoriesProcedure is the procedure name of the CategoryService's
 	// ListCategories RPC.
 	CategoryServiceListCategoriesProcedure = "/groceries.v1.CategoryService/ListCategories"
-	// CategoryServiceGetCategoryProcedure is the fully-qualified name of the CategoryService's
-	// GetCategory RPC.
+	// CategoryServiceGetCategoryProcedure is the procedure name of the CategoryService's GetCategory
+	// RPC.
 	CategoryServiceGetCategoryProcedure = "/groceries.v1.CategoryService/GetCategory"
+)
+
+var (
+	categoryServiceListCategoriesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_categories_proto.Services().ByName("CategoryService").Methods().ByName("ListCategories"),
+			Procedure:  CategoryServiceListCategoriesProcedure,
+		}
+	})
+	categoryServiceGetCategorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_groceries_v1_categories_proto.Services().ByName("CategoryService").Methods().ByName("GetCategory"),
+			Procedure:  CategoryServiceGetCategoryProcedure,
+		}
+	})
 )
 
 // CategoryServiceClient is a client for the groceries.v1.CategoryService service.
 type CategoryServiceClient interface {
 	// List all categories.
-	ListCategories(context.Context, *connect.Request[v1.ListCategoriesRequest]) (*connect.Response[v1.ListCategoriesResponse], error)
+	ListCategories(context.Context, *v1.ListCategoriesRequest) (*v1.ListCategoriesResponse, error)
 	// Get a category by ID, including its items.
 	//
 	// Fails with NOT_FOUND if the category does not exist. The returned items
 	// carry only id, category_id and name; category_name and list are unset.
-	GetCategory(context.Context, *connect.Request[v1.GetCategoryRequest]) (*connect.Response[v1.GetCategoryResponse], error)
+	GetCategory(context.Context, *v1.GetCategoryRequest) (*v1.GetCategoryResponse, error)
 }
 
-// NewCategoryServiceClient constructs a client for the groceries.v1.CategoryService service. By
-// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
-// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
-// connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewCategoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) CategoryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	categoryServiceMethods := v1.File_groceries_v1_categories_proto.Services().ByName("CategoryService").Methods()
-	return &categoryServiceClient{
-		listCategories: connect.NewClient[v1.ListCategoriesRequest, v1.ListCategoriesResponse](
-			httpClient,
-			baseURL+CategoryServiceListCategoriesProcedure,
-			connect.WithSchema(categoryServiceMethods.ByName("ListCategories")),
-			connect.WithClientOptions(opts...),
-		),
-		getCategory: connect.NewClient[v1.GetCategoryRequest, v1.GetCategoryResponse](
-			httpClient,
-			baseURL+CategoryServiceGetCategoryProcedure,
-			connect.WithSchema(categoryServiceMethods.ByName("GetCategory")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// categoryServiceClient implements CategoryServiceClient.
-type categoryServiceClient struct {
-	listCategories *connect.Client[v1.ListCategoriesRequest, v1.ListCategoriesResponse]
-	getCategory    *connect.Client[v1.GetCategoryRequest, v1.GetCategoryResponse]
-}
-
-// ListCategories calls groceries.v1.CategoryService.ListCategories.
-func (c *categoryServiceClient) ListCategories(ctx context.Context, req *connect.Request[v1.ListCategoriesRequest]) (*connect.Response[v1.ListCategoriesResponse], error) {
-	return c.listCategories.CallUnary(ctx, req)
-}
-
-// GetCategory calls groceries.v1.CategoryService.GetCategory.
-func (c *categoryServiceClient) GetCategory(ctx context.Context, req *connect.Request[v1.GetCategoryRequest]) (*connect.Response[v1.GetCategoryResponse], error) {
-	return c.getCategory.CallUnary(ctx, req)
+// NewCategoryServiceClient constructs a client for the groceries.v1.CategoryService service.
+// Multiple service clients may share a single connect.Client.
+func NewCategoryServiceClient(client *connect.Client) CategoryServiceClient {
+	return &categoryServiceClient{client: client}
 }
 
 // CategoryServiceHandler is an implementation of the groceries.v1.CategoryService service.
 type CategoryServiceHandler interface {
 	// List all categories.
-	ListCategories(context.Context, *connect.Request[v1.ListCategoriesRequest]) (*connect.Response[v1.ListCategoriesResponse], error)
+	ListCategories(context.Context, *v1.ListCategoriesRequest) (*v1.ListCategoriesResponse, error)
 	// Get a category by ID, including its items.
 	//
 	// Fails with NOT_FOUND if the category does not exist. The returned items
 	// carry only id, category_id and name; category_name and list are unset.
-	GetCategory(context.Context, *connect.Request[v1.GetCategoryRequest]) (*connect.Response[v1.GetCategoryResponse], error)
+	GetCategory(context.Context, *v1.GetCategoryRequest) (*v1.GetCategoryResponse, error)
 }
 
-// NewCategoryServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewCategoryServiceHandler(svc CategoryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	categoryServiceMethods := v1.File_groceries_v1_categories_proto.Services().ByName("CategoryService").Methods()
-	categoryServiceListCategoriesHandler := connect.NewUnaryHandler(
-		CategoryServiceListCategoriesProcedure,
-		svc.ListCategories,
-		connect.WithSchema(categoryServiceMethods.ByName("ListCategories")),
-		connect.WithHandlerOptions(opts...),
+// RegisterCategoryServiceHandler registers svc as the groceries.v1.CategoryService implementation
+// on server.
+func RegisterCategoryServiceHandler(server *connect.Server, svc CategoryServiceHandler) {
+	adapter := categoryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: categoryServiceListCategoriesSpec(), Handler: adapter.listCategories},
+		connect.Method{Spec: categoryServiceGetCategorySpec(), Handler: adapter.getCategory},
 	)
-	categoryServiceGetCategoryHandler := connect.NewUnaryHandler(
-		CategoryServiceGetCategoryProcedure,
-		svc.GetCategory,
-		connect.WithSchema(categoryServiceMethods.ByName("GetCategory")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/groceries.v1.CategoryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case CategoryServiceListCategoriesProcedure:
-			categoryServiceListCategoriesHandler.ServeHTTP(w, r)
-		case CategoryServiceGetCategoryProcedure:
-			categoryServiceGetCategoryHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedCategoryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedCategoryServiceHandler struct{}
 
-func (UnimplementedCategoryServiceHandler) ListCategories(context.Context, *connect.Request[v1.ListCategoriesRequest]) (*connect.Response[v1.ListCategoriesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.CategoryService.ListCategories is not implemented"))
+func (UnimplementedCategoryServiceHandler) ListCategories(context.Context, *v1.ListCategoriesRequest) (*v1.ListCategoriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.CategoryService.ListCategories is not implemented")
 }
 
-func (UnimplementedCategoryServiceHandler) GetCategory(context.Context, *connect.Request[v1.GetCategoryRequest]) (*connect.Response[v1.GetCategoryResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("groceries.v1.CategoryService.GetCategory is not implemented"))
+func (UnimplementedCategoryServiceHandler) GetCategory(context.Context, *v1.GetCategoryRequest) (*v1.GetCategoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "groceries.v1.CategoryService.GetCategory is not implemented")
+}
+
+type categoryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *categoryServiceClient) ListCategories(ctx context.Context, req *v1.ListCategoriesRequest) (*v1.ListCategoriesResponse, error) {
+	var res v1.ListCategoriesResponse
+	if err := c.client.CallUnary(ctx, categoryServiceListCategoriesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *categoryServiceClient) GetCategory(ctx context.Context, req *v1.GetCategoryRequest) (*v1.GetCategoryResponse, error) {
+	var res v1.GetCategoryResponse
+	if err := c.client.CallUnary(ctx, categoryServiceGetCategorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type categoryServiceHandler struct{ svc CategoryServiceHandler }
+
+func (h categoryServiceHandler) listCategories(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListCategoriesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListCategories(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h categoryServiceHandler) getCategory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetCategoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetCategory(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

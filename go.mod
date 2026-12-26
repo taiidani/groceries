@@ -3,7 +3,6 @@ module github.com/taiidani/groceries
 go 1.27.1
 
 require (
-	connectrpc.com/connect v1.21.1
 	connectrpc.com/connect/v2 v2.2.0
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/coreos/go-oidc/v3 v3.22.0
@@ -19,6 +18,7 @@ require (
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

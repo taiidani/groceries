@@ -3,14 +3,14 @@ package api
 import (
 	"context"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	groceriesv1 "github.com/taiidani/groceries/gen/go/groceries/v1"
 )
 
 // listRPC implements groceriesv1connect.ListServiceHandler.
 type listRPC struct{ s *Server }
 
-func (r *listRPC) GetList(ctx context.Context, _ *connect.Request[groceriesv1.GetListRequest]) (*connect.Response[groceriesv1.GetListResponse], error) {
+func (r *listRPC) GetList(ctx context.Context, _ *groceriesv1.GetListRequest) (*groceriesv1.GetListResponse, error) {
 	summary, err := r.s.svc.GetList(ctx)
 	if err != nil {
 		return nil, rpcInternalError(ctx, err)
@@ -21,21 +21,21 @@ func (r *listRPC) GetList(ctx context.Context, _ *connect.Request[groceriesv1.Ge
 		items = append(items, listEntryToProto(entry))
 	}
 
-	return connect.NewResponse(&groceriesv1.GetListResponse{
+	return &groceriesv1.GetListResponse{
 		List: &groceriesv1.ShoppingList{
 			Items:     items,
 			Total:     int64(summary.Total),
 			TotalDone: int64(summary.TotalDone),
 		},
-	}), nil
+	}, nil
 }
 
-func (r *listRPC) AddToList(ctx context.Context, req *connect.Request[groceriesv1.AddToListRequest]) (*connect.Response[groceriesv1.AddToListResponse], error) {
+func (r *listRPC) AddToList(ctx context.Context, req *groceriesv1.AddToListRequest) (*groceriesv1.AddToListResponse, error) {
 	var (
 		itemID *int32
 		name   string
 	)
-	switch item := req.Msg.GetItem().(type) {
+	switch item := req.GetItem().(type) {
 	case *groceriesv1.AddToListRequest_ItemId:
 		id, err := rpcID("item_id", item.ItemId)
 		if err != nil {
@@ -45,33 +45,33 @@ func (r *listRPC) AddToList(ctx context.Context, req *connect.Request[groceriesv
 	case *groceriesv1.AddToListRequest_Name:
 		name = item.Name
 	default:
-		return nil, connect.NewError(connect.CodeInvalidArgument, errMissingItem)
+		return nil, connect.NewError(connect.CodeInvalidArgument, errMissingItem.Error()).WithCause(errMissingItem)
 	}
 
-	entry, err := r.s.svc.AddItem(ctx, itemID, name, req.Msg.GetQuantity())
+	entry, err := r.s.svc.AddItem(ctx, itemID, name, req.GetQuantity())
 	if err != nil {
 		return nil, rpcError(ctx, err, "item", connect.CodeAlreadyExists)
 	}
 
-	return connect.NewResponse(&groceriesv1.AddToListResponse{Item: listEntryToProto(entry)}), nil
+	return &groceriesv1.AddToListResponse{Item: listEntryToProto(entry)}, nil
 }
 
-func (r *listRPC) UpdateListItem(ctx context.Context, req *connect.Request[groceriesv1.UpdateListItemRequest]) (*connect.Response[groceriesv1.UpdateListItemResponse], error) {
-	id, err := rpcID("item_id", req.Msg.GetItemId())
+func (r *listRPC) UpdateListItem(ctx context.Context, req *groceriesv1.UpdateListItemRequest) (*groceriesv1.UpdateListItemResponse, error) {
+	id, err := rpcID("item_id", req.GetItemId())
 	if err != nil {
 		return nil, err
 	}
 
-	entry, err := r.s.svc.UpdateItem(ctx, id, req.Msg.Quantity, req.Msg.Done)
+	entry, err := r.s.svc.UpdateItem(ctx, id, req.Quantity, req.Done)
 	if err != nil {
 		return nil, rpcError(ctx, err, "list item", connect.CodeFailedPrecondition)
 	}
 
-	return connect.NewResponse(&groceriesv1.UpdateListItemResponse{Item: listEntryToProto(entry)}), nil
+	return &groceriesv1.UpdateListItemResponse{Item: listEntryToProto(entry)}, nil
 }
 
-func (r *listRPC) RemoveFromList(ctx context.Context, req *connect.Request[groceriesv1.RemoveFromListRequest]) (*connect.Response[groceriesv1.RemoveFromListResponse], error) {
-	id, err := rpcID("item_id", req.Msg.GetItemId())
+func (r *listRPC) RemoveFromList(ctx context.Context, req *groceriesv1.RemoveFromListRequest) (*groceriesv1.RemoveFromListResponse, error) {
+	id, err := rpcID("item_id", req.GetItemId())
 	if err != nil {
 		return nil, err
 	}
@@ -80,13 +80,13 @@ func (r *listRPC) RemoveFromList(ctx context.Context, req *connect.Request[groce
 		return nil, rpcError(ctx, err, "list item", connect.CodeFailedPrecondition)
 	}
 
-	return connect.NewResponse(&groceriesv1.RemoveFromListResponse{}), nil
+	return &groceriesv1.RemoveFromListResponse{}, nil
 }
 
-func (r *listRPC) FinishShopping(ctx context.Context, _ *connect.Request[groceriesv1.FinishShoppingRequest]) (*connect.Response[groceriesv1.FinishShoppingResponse], error) {
+func (r *listRPC) FinishShopping(ctx context.Context, _ *groceriesv1.FinishShoppingRequest) (*groceriesv1.FinishShoppingResponse, error) {
 	if err := r.s.svc.Finish(ctx); err != nil {
 		return nil, rpcInternalError(ctx, err)
 	}
 
-	return connect.NewResponse(&groceriesv1.FinishShoppingResponse{}), nil
+	return &groceriesv1.FinishShoppingResponse{}, nil
 }
